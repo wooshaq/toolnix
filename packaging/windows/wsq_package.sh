@@ -95,7 +95,14 @@ echo "== Smoke test"
 
 echo "== Building installer"
 cd "${tgt}/installer"
-makensis -V2 -DMINGW_PROCESSOR_ARCH=amd64 -DMTX_LINK_TYPE=shared mkvtoolnix.nsi
+ls translations | head -3
+inst_dir_win=$(cygpath -m "${tgt}/installer")
+# MSYS2's native makensis doesn't reliably resolve the script-relative "translations/*.nsh"
+# includes, so give it the absolute script path and the include directory explicitly.
+makensis -V3 \
+  "-X!addincludedir \"${inst_dir_win}\"" \
+  -DMINGW_PROCESSOR_ARCH=amd64 -DMTX_LINK_TYPE=shared \
+  "${inst_dir_win}/mkvtoolnix.nsi"
 mv mkvtoolnix-64-bit-*-setup.exe "${out_dir}/mkvtoolnix-64-bit-${version}-WsQ-setup.exe"
 
 echo "== Building portable zip"
