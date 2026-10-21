@@ -7,13 +7,11 @@ tgt=${1:?target dir required}
 inst="${tgt}/installer"
 nsi="${inst}/mkvtoolnix.nsi"
 
-# MSYS2's makensis (3.13) can't find the sub-directory include "translations/<Lang>.nsh"
-# (includes from the script's own directory work). Point the include at an absolute
-# Windows path with backslashes; only the build copy of the script is changed.
-inst_win=$(cygpath -w "${inst}")
-inst_win_esc=${inst_win//\\/\\\\}
-sed -i "s|!include \"translations/\${LANGLOAD}.nsh\"|!include \"${inst_win_esc}\\\\translations\\\\\${LANGLOAD}.nsh\"|" "${nsi}"
-grep -n 'translations' "${nsi}" | head -3
+# MSYS2's makensis (3.13) doesn't accept forward slashes in !include/File paths
+# ("translations/<Lang>.nsh", "../*.exe" -> not found); paths without a slash work.
+# Convert those paths to backslashes in the build copy of the script only.
+sed -i -e 's|"translations/|"translations\\|g' -e 's|"\.\./|"..\\|g' "${nsi}"
+grep -nE 'translations|File' "${nsi}" | head -14 || true
 
 cd "${inst}"
 makensis -V3 -DMINGW_PROCESSOR_ARCH=amd64 -DMTX_LINK_TYPE=shared "$(cygpath -w "${nsi}")"
