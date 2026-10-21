@@ -45,9 +45,9 @@ jobs:
         run: |
           # qt_resources_windows.qrc points at the MXE host's /usr/share/mime; use MSYS2's copy
           # (the build-time copy only - the committed source stays untouched)
-          mime=$(cygpath -m /ucrt64/share/mime/packages/freedesktop.org.xml)
-          test -f "$mime"
-          sed -i "s#/usr/share/mime/packages/freedesktop.org.xml#${mime}#" src/mkvtoolnix-gui/qt_resources_windows.qrc
+          cp /ucrt64/share/mime/packages/freedesktop.org.xml src/mkvtoolnix-gui/freedesktop.org.xml
+          sed -i "s#>/usr/share/mime/packages/freedesktop.org.xml<#>freedesktop.org.xml<#" src/mkvtoolnix-gui/qt_resources_windows.qrc
+          grep -n freedesktop src/mkvtoolnix-gui/qt_resources_windows.qrc
           ./drake -j4 && ./drake -j4 apps:tools
 
       - name: Package (installer + portable)
