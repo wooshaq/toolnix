@@ -85,7 +85,9 @@ while ((${#queue[@]})); do
 done
 
 echo "== Stripping"
-find "${tgt}" \( -name '*.exe' -o -name '*.dll' \) -exec strip --strip-unneeded {} + 2>/dev/null || true
+# Only our own executables. Third-party DLLs from MSYS2 are shipped byte-identical to the
+# packaged originals (already stripped) so their hashes stay known to AV reputation services.
+find "${tgt}" -maxdepth 2 -name '*.exe' -exec strip --strip-unneeded {} + 2>/dev/null || true
 
 echo "== Smoke test"
 "${tgt}/mkvmerge.exe" --version
