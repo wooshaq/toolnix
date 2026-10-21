@@ -51,6 +51,7 @@ jobs:
         run: cd dist && sha256sum *.exe *.zip | tee SHA256SUMS.txt
 
       - uses: actions/attest-build-provenance@v3
+        continue-on-error: true   # not available for private repos on free plans
         with:
           subject-path: |
             dist/*.exe
