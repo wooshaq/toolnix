@@ -30,11 +30,11 @@ jobs:
       - name: Dummy payload + build installer
         run: |
           t=$(cygpath -u "$GITHUB_WORKSPACE")/dist/MKVToolNix
-          mkdir -p "$t"/{data/sounds,doc,examples,locale/xx,tools,plugins/platforms}
+          mkdir -p "$t"/{data/sounds,doc,examples,locale/xx,plugins/platforms}
           cp -R packaging/windows/installer "$t/"
           cp packaging/windows/installer/*.url "$t/"
           ico=$(find /ucrt64/share/nsis -iname 'modern-install.ico' | head -1)
           cp "$ico" "$t/installer/mkvtoolnix-gui.ico"
           for f in mkvmerge mkvinfo mkvextract mkvpropedit mkvtoolnix-gui; do echo x > "$t/$f.exe"; done
-          for f in data/qt_resources.rcc data/sounds/a.webm doc/README.txt doc/NEWS.txt doc/command_line_references.html examples/x.txt locale/xx/x.mo tools/ebml_validator.exe plugins/platforms/qwindows.dll Qt6Core.dll qt.conf; do echo x > "$t/$f"; done
+          for f in data/qt_resources.rcc data/sounds/a.webm doc/README.txt doc/NEWS.txt doc/command_line_references.html examples/x.txt locale/xx/x.mo plugins/platforms/qwindows.dll Qt6Core.dll qt.conf; do echo x > "$t/$f"; done
           packaging/windows/wsq_make_installer.sh "$t"

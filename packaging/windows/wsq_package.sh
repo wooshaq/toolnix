@@ -16,15 +16,14 @@ version=${version%.0}
 mingw_bin=/ucrt64/bin
 
 rm -rf "${tgt}"
-mkdir -p "${tgt}"/{data/sounds,doc/licenses,locale/libqt,tools}
+mkdir -p "${tgt}"/{data/sounds,doc/licenses,locale/libqt}
 
 echo "== Copying program files"
 cp -R packaging/windows/installer "${tgt}/"
 cp src/*.exe src/mkvtoolnix-gui/*.exe packaging/windows/installer/*.url "${tgt}/"
 cp share/icons/windows/mkvtoolnix-gui.ico "${tgt}/installer/"
-for t in bluray_dump ebml_validator hevcc_dump xyzvc_dump; do
-  cp "src/tools/${t}.exe" "${tgt}/tools/"
-done
+# WsQ: the developer dump tools (bluray_dump, ebml_validator, hevcc_dump, xyzvc_dump) are not
+# shipped - not needed for normal use and they trigger Bitdefender's "Ulise" heuristic.
 
 cp src/mkvtoolnix-gui/qt_resources.rcc "${tgt}/data/"
 cp share/sounds/*.webm "${tgt}/data/sounds/"

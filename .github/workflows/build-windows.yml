@@ -52,7 +52,7 @@ jobs:
           cp /ucrt64/share/mime/packages/freedesktop.org.xml src/mkvtoolnix-gui/freedesktop.org.xml
           sed -i "s#>/usr/share/mime/packages/freedesktop.org.xml<#>freedesktop.org.xml<#" src/mkvtoolnix-gui/qt_resources_windows.qrc
           grep -n freedesktop src/mkvtoolnix-gui/qt_resources_windows.qrc
-          ./drake -j4 && ./drake -j4 apps:tools
+          ./drake -j4
 
       - name: Package (installer + portable)
         run: packaging/windows/wsq_package.sh "$(cygpath -u "$GITHUB_WORKSPACE")/dist"
