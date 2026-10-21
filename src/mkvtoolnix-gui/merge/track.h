@@ -99,6 +99,7 @@ protected:
   void setDefaultsDisplayDimensions();
   void setDefaultsLanguage(mtx::bcp47::language_c const &languageDerivedFromFileName);
   void setDefaultsColor();
+  void setDefaultsWsQ();
 
 public:
   static QString nameForType(TrackType type);

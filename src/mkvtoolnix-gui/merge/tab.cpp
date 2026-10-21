@@ -612,7 +612,8 @@ Tab::addToJobQueue(bool startNow,
     return;
   }
 
-  p.savedState = currentState();
+  p.savedState          = currentState();
+  p.wsqAddedToJobQueue = true;
 
   cfg.m_mergeLastOutputDirs.add(QDir::toNativeSeparators(QFileInfo{ p.config.m_destination }.path()));
   cfg.save();
@@ -639,6 +640,12 @@ Tab::handleClearingMergeSettings(Util::Settings::ClearMergeSettingsAction action
   // Util::Settings::ClearMergeSettingsAction::NewSettings
   MainWindow::mergeTool()->appendNewTab();
   QTimer::singleShot(0, this, [this]() { signalRemovalOfThisTab(); });
+}
+
+bool
+Tab::wasAddedToJobQueue()
+  const {
+  return p_func()->wsqAddedToJobQueue;
 }
 
 void

@@ -1,5 +1,6 @@
 #include "common/common_pch.h"
 
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QVariant>
 
@@ -354,6 +355,56 @@ Track::setDefaults(mtx::bcp47::language_c const &languageDerivedFromFileName) {
   setDefaultsMuxThis();
   setDefaultsDisplayDimensions();
   setDefaultsColor();
+  setDefaultsWsQ();
+}
+
+// WsQ: custom defaults
+//  - external subtitle files (.srt/.ass/.ssa) whose file name contains "vega", "lulu" or "sakura"
+//    get the track name "English, Subtitle Nexus (Vega|Lulu|Sakura)"
+//  - audio tracks of files whose name contains a JAV code (e.g. PPPD384, RBD406, MIGD-722)
+//    get the language Japanese if the file itself doesn't specify one (absent or "und")
+void
+Track::setDefaultsWsQ() {
+  if (!m_file)
+    return;
+
+  auto fileInfo  = QFileInfo{m_file->m_fileName};
+  auto baseName  = fileInfo.completeBaseName();
+  auto lowerName = baseName.toLower();
+
+  if (isSubtitles() && m_name.isEmpty()) {
+    static auto const s_subtitleExtensions = QStringList{ u"srt"_s, u"ass"_s, u"ssa"_s };
+    if (s_subtitleExtensions.contains(fileInfo.suffix().toLower())) {
+      static auto const s_groups = QList<std::pair<QString, QString>>{
+        { u"vega"_s,   u"Vega"_s   },
+        { u"lulu"_s,   u"Lulu"_s   },
+        { u"sakura"_s, u"Sakura"_s },
+      };
+      for (auto const &[needle, label] : s_groups)
+        if (lowerName.contains(needle)) {
+          m_name = u"English, Subtitle Nexus (%1)"_s.arg(label);
+          break;
+        }
+    }
+  }
+
+  if (isAudio()) {
+    // Code without a dash must be upper case (PPPD384); with a dash any case is accepted (Migd-722).
+    static QRegularExpression const s_javCodeRE{uR"((?<![A-Za-z0-9])(?:[A-Z]{2,6}\d{3,5}|[A-Za-z]{2,6}-\d{3,5})(?![0-9]))"_s};
+
+    if (!s_javCodeRE.match(baseName).hasMatch())
+      return;
+
+    auto languageProperty = m_properties.value(Q(mtx::id::language_ietf)).toString();
+    if (languageProperty.isEmpty())
+      languageProperty = m_properties.value(Q(mtx::id::language)).toString();
+
+    auto fileLanguage = mtx::bcp47::language_c::parse(to_utf8(languageProperty));
+    if (fileLanguage.is_valid() && (fileLanguage.get_language() != "und"s))
+      return;
+
+    m_language = mtx::bcp47::language_c::parse("ja"s);
+  }
 }
 
 QString

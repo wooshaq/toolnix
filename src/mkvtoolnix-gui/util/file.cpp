@@ -83,7 +83,16 @@ removeInvalidPathCharacters(QString fileName) {
 QString
 replaceInvalidFileNameCharacters(QString fileName) {
 #if defined(SYS_WINDOWS)
-  static DeferredRegularExpression s_invalidCharRE{uR"([\\/:<>"|?*\x{01}-\x{1f}]+)"_s};
+  // WsQ: replace characters that are invalid on Windows with look-alikes instead of "-"
+  fileName.replace(u'"', u"''"_s);
+  fileName.replace(u':', QChar{0xA789});   // ꞉ modifier letter colon
+  fileName.replace(u'?', QChar{0xFF1F});   // ？ fullwidth question mark
+  fileName.replace(u'<', QChar{0xFF1C});   // ＜
+  fileName.replace(u'>', QChar{0xFF1E});   // ＞
+  fileName.replace(u'|', QChar{0xFF5C});   // ｜
+  fileName.replace(u'*', QChar{0xFF0A});   // ＊
+
+  static DeferredRegularExpression s_invalidCharRE{uR"([\\/<>"|?*\x{01}-\x{1f}]+)"_s};
 #else
   static DeferredRegularExpression s_invalidCharRE{u"/+"_s};
 #endif

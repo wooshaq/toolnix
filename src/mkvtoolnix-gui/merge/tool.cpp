@@ -927,6 +927,18 @@ Tool::handleIdentifiedSourceFiles(IdentificationPack &pack) {
 
   retrieveDiscInformationForPlaylists(identifiedSourceFiles);
 
+  // WsQ: dropping a video file onto settings that have already been multiplexed (sent to the
+  // job queue) opens it as new multiplex settings without asking.
+  if (   (pack.m_addMode == IdentificationPack::AddMode::UserChoice)
+      && !pack.m_forcedDecision
+      && ((pack.m_mouseButtons & Qt::RightButton) != Qt::RightButton)
+      && tab->wasAddedToJobQueue()
+      && std::any_of(identifiedSourceFiles.begin(), identifiedSourceFiles.end(), [](auto const &file) { return file->hasVideoTrack(); })) {
+    auto newTab = appendNewTab();
+    newTab->addOrAppendIdentifiedFiles(identifiedSourceFiles, {}, IdentificationPack::AddMode::Add);
+    return;
+  }
+
   if (   (pack.m_addMode == IdentificationPack::AddMode::Append)
       || (pack.m_addMode == IdentificationPack::AddMode::AddDontAsk)
       || (   (identifiedSourceFiles.count() == 1)

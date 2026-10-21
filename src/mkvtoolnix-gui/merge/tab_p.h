@@ -51,6 +51,8 @@ class TabPrivate {
 
   QString savedState, emptyState;
 
+  bool wsqAddedToJobQueue{};   // WsQ: this tab's settings have been sent to the job queue
+
   debugging_option_c debugTrackModel{"track_model"};
 
 public:

@@ -43,6 +43,7 @@ public:
 
   virtual bool hasBeenModified();
   virtual bool isEmpty();
+  bool wasAddedToJobQueue() const;
   virtual bool hasSourceFiles() const;
   virtual bool hasDestinationFileName() const;
   virtual bool hasTitle() const;

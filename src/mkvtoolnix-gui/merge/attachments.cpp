@@ -314,7 +314,26 @@ Tab::addAttachmentsAsCovers(QStringList const &fileNames) {
 
 void
 Tab::addAttachments(QStringList const &fileNames) {
-  addAttachmentsFiltered(fileNames);
+  // WsQ: the first image attached to an empty attachment list becomes the cover ("cover.jpg" etc.)
+  auto nameFirstAsCover = p_func()->attachmentsModel->rowCount() == 0;
+
+  addAttachmentsFiltered(fileNames, [&nameFirstAsCover](Attachment &attachment) {
+    if (!nameFirstAsCover)
+      return true;
+
+    nameFirstAsCover = false;
+
+    if (!attachment.m_MIMEType.startsWith(u"image/"_s))
+      return true;
+
+    auto suffix = QFileInfo{attachment.m_fileName}.suffix().toLower();
+    if (suffix == u"jpeg"_s)
+      suffix = u"jpg"_s;
+
+    attachment.m_name = suffix.isEmpty() ? u"cover"_s : u"cover.%1"_s.arg(suffix);
+
+    return true;
+  });
 }
 
 void
