@@ -1,0 +1,65 @@
+name: Build Windows (MSYS2)
+
+on:
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write      # build provenance attestation
+  attestations: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make zip
+          pacboy: >-
+            gcc:p boost:p pkgconf:p
+            qt6-base:p qt6-svg:p qt6-multimedia:p qt6-tools:p qt6-translations:p
+            libogg:p libvorbis:p flac:p zlib:p gmp:p cmark:p
+            pugixml:p nlohmann-json:p fmt:p utf8cpp:p libdvdread:p
+            imagemagick:p inkscape:p libxslt:p docbook-xsl:p gettext-tools:p
+            ruby:p nsis:p
+
+      - name: Configure
+        run: |
+          ./configure --enable-optimization \
+            --with-boost=/ucrt64 \
+            --with-docbook-xsl-root=$(ls -d /ucrt64/share/xml/docbook/xsl-stylesheets* | head -1) \
+            || { cat config.log | tail -200; exit 1; }
+
+      - name: Build
+        run: ./drake -j4 && ./drake -j4 apps:tools
+
+      - name: Package (installer + portable)
+        run: packaging/windows/wsq_package.sh "$(cygpath -u "$GITHUB_WORKSPACE")/dist"
+
+      - name: Checksums
+        run: cd dist && sha256sum *.exe *.zip | tee SHA256SUMS.txt
+
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            dist/*.exe
+            dist/*.zip
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mkvtoolnix-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt

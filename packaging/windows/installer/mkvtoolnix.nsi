@@ -1,6 +1,6 @@
 !define PRODUCT_NAME "MKVToolNix"
 !define PRODUCT_VERSION "103.0.0"
-!define PRODUCT_VERSION_BUILD ""
+!define PRODUCT_VERSION_BUILD " (build WsQ)"
 !define PRODUCT_PUBLISHER "Moritz Bunkus"
 !define PRODUCT_WEB_SITE "https://mkvtoolnix.download/"
 !define PRODUCT_DIR_REGKEY "Software\Microsoft\Windows\CurrentVersion\App Paths\mkvtoolnix-gui.exe"
@@ -344,6 +344,8 @@ Section Uninstall
   Delete "$INSTDIR\mkvtoolnix-gui.exe"
   Delete "$INSTDIR\lib*.dll"
   Delete "$INSTDIR\Qt5*.dll"
+  Delete "$INSTDIR\*.dll"
+  Delete "$INSTDIR\qt.conf"
   Delete "$INSTDIR\zlib1.dll"
   Delete "$INSTDIR\qt.conf"
 
