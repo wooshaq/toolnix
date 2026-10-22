@@ -59,10 +59,14 @@ fi
 
 echo "== Copying Qt plugins"
 mkdir -p "${tgt}/plugins"
-for d in iconengines imageformats multimedia platforms styles tls; do
+# WsQ: no "multimedia" plugin - it is MSYS2's FFmpeg backend, which drags in ~75 codec/network
+# DLLs (incl. OpenSSL) only for the job-finished sound. Without it the sound is silently skipped.
+for d in iconengines imageformats platforms styles tls; do
   if [[ -d ${qt_plugins}/${d} ]]; then cp -R "${qt_plugins}/${d}" "${tgt}/plugins/"; fi
 done
 rm -f "${tgt}"/plugins/platforms/{qminimal,qoffscreen}.dll
+# TLS for the update check via Windows' own Schannel; drop the OpenSSL-based backends.
+rm -f "${tgt}"/plugins/tls/{qopensslbackend,qcertonlybackend}.dll
 printf '[Paths]\nPlugins=./plugins\n' > "${tgt}/qt.conf"
 
 echo "== Resolving DLL dependencies"
