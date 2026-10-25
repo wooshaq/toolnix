@@ -1914,6 +1914,56 @@ Tab::suggestOutputFileNameExtension()
        :                       "mkv";
 }
 
+// WsQ: if a Subtitle Nexus subtitle file is being muxed, mark the destination file name after
+// the JAV code: "<CODE> [Sv] - <rest>" for Vega, "<CODE> [S] - <rest>" for Lulu/Sakura.
+QString
+Tab::wsqApplySubtitleMarker(QString baseName) {
+  auto &p = *p_func();
+
+  auto hasVega = false, hasOther = false;
+  std::function<void(QList<SourceFilePtr> const &)> scan = [&](QList<SourceFilePtr> const &files) {
+    for (auto const &file : files) {
+      auto group = Track::wsqSubtitleGroup(file->m_fileName);
+      if (!group.isEmpty())
+        for (auto const &track : file->m_tracks)
+          if (track->isSubtitles() && track->m_muxThis) {
+            (group == u"Vega"_s ? hasVega : hasOther) = true;
+            break;
+          }
+      scan(file->m_appendedFiles);
+      scan(file->m_additionalParts);
+    }
+  };
+  scan(p.config.m_files);
+
+  if (!hasVega && !hasOther)
+    return baseName;
+
+  auto marker = hasVega ? u"[Sv]"_s : u"[S]"_s;
+
+  static QRegularExpression const s_codeRE{uR"((?<![A-Za-z0-9])(?:[A-Z]{2,6}\d{3,5}|[A-Za-z]{2,6}-\d{3,5})(?![0-9]))"_s};
+  auto match = s_codeRE.match(baseName);
+  if (!match.hasMatch())
+    return baseName;
+
+  auto head = baseName.left(match.capturedEnd());
+  auto rest = baseName.mid(match.capturedEnd());
+
+  // drop an existing [S]/[Sv] marker right after the code
+  static QRegularExpression const s_markerRE{uR"(^\s*\[(?:S|Sv)\])"_s, QRegularExpression::CaseInsensitiveOption};
+  rest.remove(s_markerRE);
+
+  if (rest.trimmed().isEmpty())
+    rest.clear();
+  else if (!rest.startsWith(u" ["_s)) {
+    static QRegularExpression const s_leadingSepRE{uR"(^[\s\-–—_]+)"_s};
+    rest.remove(s_leadingSepRE);
+    rest = u" - "_s + rest;
+  }
+
+  return head + u" "_s + marker + rest;
+}
+
 void
 Tab::setOutputFileNameMaybe(bool force) {
   auto &p        = *p_func();
@@ -1957,6 +2007,7 @@ Tab::setOutputFileNameMaybe(bool force) {
   auto baseName                = settings.m_mergeSetDestinationFromTitle     && !cleanedTitle.isEmpty()            ? cleanedTitle
                                : settings.m_mergeSetDestinationFromDirectory && !firstInputFileDirectory.isEmpty() ? firstInputFileDirectory
                                :                                                                                     firstInputFileInfo.completeBaseName();
+  baseName                     = wsqApplySubtitleMarker(baseName);
   p.config.m_destinationAuto   = generateUniqueOutputFileName(baseName, outputDir);
 
   p.ui->output->setText(p.config.m_destinationAuto);

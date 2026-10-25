@@ -102,6 +102,11 @@ protected:
   void setDefaultsWsQ();
 
 public:
+  static QString wsqSubtitleGroup(QString const &fileName);
+
+protected:
+
+public:
   static QString nameForType(TrackType type);
 };
 

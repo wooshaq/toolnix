@@ -150,6 +150,10 @@ Track::setDefaultsNonRegular() {
 
   if (!settings.m_enableMuxingTracksByTheseTypes.contains(m_type))
     m_muxThis = false;
+
+  // WsQ: global and track tags are never copied by default
+  if (isGlobalTags() || isTags())
+    m_muxThis = false;
 }
 
 void
@@ -358,9 +362,26 @@ Track::setDefaults(mtx::bcp47::language_c const &languageDerivedFromFileName) {
   setDefaultsWsQ();
 }
 
+// WsQ: Subtitle Nexus group from an external subtitle file name (.srt/.ass/.ssa containing
+// "vega", "lulu" or "sakura"); empty if it isn't one.
+QString
+Track::wsqSubtitleGroup(QString const &fileName) {
+  auto fileInfo = QFileInfo{fileName};
+  static auto const s_subtitleExtensions = QStringList{ u"srt"_s, u"ass"_s, u"ssa"_s };
+  if (!s_subtitleExtensions.contains(fileInfo.suffix().toLower()))
+    return {};
+
+  auto lowerName = fileInfo.completeBaseName().toLower();
+  for (auto const &group : { u"Vega"_s, u"Lulu"_s, u"Sakura"_s })
+    if (lowerName.contains(group.toLower()))
+      return group;
+
+  return {};
+}
+
 // WsQ: custom defaults
-//  - external subtitle files (.srt/.ass/.ssa) whose file name contains "vega", "lulu" or "sakura"
-//    get the track name "English, Subtitle Nexus (Vega|Lulu|Sakura)"
+//  - Subtitle Nexus subtitle files (see wsqSubtitleGroup) get the track name
+//    "English, Subtitle Nexus (Vega|Lulu|Sakura)" and the language English
 //  - audio tracks of files whose name contains a JAV code (e.g. PPPD384, RBD406, MIGD-722)
 //    get the language Japanese if the file itself doesn't specify one (absent or "und")
 void
@@ -368,31 +389,22 @@ Track::setDefaultsWsQ() {
   if (!m_file)
     return;
 
-  auto fileInfo  = QFileInfo{m_file->m_fileName};
-  auto baseName  = fileInfo.completeBaseName();
-  auto lowerName = baseName.toLower();
-
-  if (isSubtitles() && m_name.isEmpty()) {
-    static auto const s_subtitleExtensions = QStringList{ u"srt"_s, u"ass"_s, u"ssa"_s };
-    if (s_subtitleExtensions.contains(fileInfo.suffix().toLower())) {
-      static auto const s_groups = QList<std::pair<QString, QString>>{
-        { u"vega"_s,   u"Vega"_s   },
-        { u"lulu"_s,   u"Lulu"_s   },
-        { u"sakura"_s, u"Sakura"_s },
-      };
-      for (auto const &[needle, label] : s_groups)
-        if (lowerName.contains(needle)) {
-          m_name = u"English, Subtitle Nexus (%1)"_s.arg(label);
-          break;
-        }
+  if (isSubtitles()) {
+    auto group = wsqSubtitleGroup(m_file->m_fileName);
+    if (!group.isEmpty()) {
+      if (m_name.isEmpty())
+        m_name = u"English, Subtitle Nexus (%1)"_s.arg(group);
+      m_language = mtx::bcp47::language_c::parse("en"s);
+      setDefaultsMuxThis();   // re-evaluate with the corrected language
     }
+    return;
   }
 
   if (isAudio()) {
     // Code without a dash must be upper case (PPPD384); with a dash any case is accepted (Migd-722).
     static QRegularExpression const s_javCodeRE{uR"((?<![A-Za-z0-9])(?:[A-Z]{2,6}\d{3,5}|[A-Za-z]{2,6}-\d{3,5})(?![0-9]))"_s};
 
-    if (!s_javCodeRE.match(baseName).hasMatch())
+    if (!s_javCodeRE.match(QFileInfo{m_file->m_fileName}.completeBaseName()).hasMatch())
       return;
 
     auto languageProperty = m_properties.value(Q(mtx::id::language_ietf)).toString();
@@ -404,6 +416,7 @@ Track::setDefaultsWsQ() {
       return;
 
     m_language = mtx::bcp47::language_c::parse("ja"s);
+    setDefaultsMuxThis();   // re-evaluate with the corrected language
   }
 }
 

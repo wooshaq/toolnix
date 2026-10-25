@@ -13,6 +13,8 @@
 #endif
 #include <QResource>
 #include <QSettings>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QTextStream>
 #include <QThread>
 #include <QTimer>
@@ -593,6 +595,12 @@ App::setupPalette() {
 
   auto newPalette = systemPalette(paletteToUse == Util::Settings::AppPalette::Light);
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+  // WsQ: tell Qt/Windows about the chosen scheme too, so native parts (title bar, the window
+  // background shown before Qt paints) are dark right away instead of flashing white.
+  QGuiApplication::styleHints()->setColorScheme(paletteToUse == Util::Settings::AppPalette::Light ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
+#endif
+
   setPalette(newPalette);
 }
 
@@ -619,11 +627,16 @@ App::run() {
   setupAppearance();
 
   auto mainWindow = std::make_unique<MainWindow>();
+  // WsQ: keep the window invisible until it has been laid out and painted once, so the
+  // empty native (white) window never flashes up before the palette is applied.
+  mainWindow->setWindowOpacity(0.0);
   mainWindow->show();
 
   handleCommandLineArgumentsLocally();
 
   MainWindow::mergeTool()->addMergeTabIfNoneOpen();
+
+  QTimer::singleShot(120, mainWindow.get(), [window = mainWindow.get()]() { window->setWindowOpacity(1.0); });
 
   exec();
 }

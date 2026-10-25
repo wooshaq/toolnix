@@ -340,6 +340,8 @@ protected:
   virtual void setTitleMaybe(QString const &title);
 
   virtual void setOutputFileNameMaybe(bool force = false);
+
+  QString wsqApplySubtitleMarker(QString baseName);
   virtual QString suggestOutputFileNameExtension() const;
   virtual QString generateUniqueOutputFileName(QString const &baseName, QDir const &outputDir, bool removeUniquenessSuffix = false);
 
