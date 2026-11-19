@@ -493,6 +493,14 @@ FancyTabWidget::paintEvent(QPaintEvent *) {
 
   QRect rect = m_selectionWidget->rect().adjusted(0, 0, 1, 0);
   rect = style()->visualRect(layoutDirection(), geometry(), rect);
+
+  // WsQ: with a dark palette the rail uses exactly the window colour – one uniform
+  // background, no separator lines
+  if (palette().color(QPalette::Window).lightness() < 128) {
+    painter.fillRect(rect, palette().color(QPalette::Window));
+    return;
+  }
+
   StyleHelper::verticalGradient(&painter, rect, rect);
   painter.setPen(StyleHelper::borderColor());
   painter.drawLine(rect.topRight(), rect.bottomRight());

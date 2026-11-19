@@ -101,7 +101,7 @@ QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; 
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 QAbstractScrollArea::corner { background: transparent; }
 
-QMenuBar { background: #111318; color: #c3c9d4; padding: 2px 6px; }
+QMenuBar { background: #111318; color: #c3c9d4; padding: 2px 6px; border: none; }
 QMenuBar::item { background: transparent; padding: 5px 10px; border-radius: 6px; }
 QMenuBar::item:selected, QMenuBar::item:pressed { background: #1a1d25; color: #e3e7ee; }
 QMenu { background: #181b22; border: 1px solid #262b36; border-radius: 8px; padding: 4px; color: #e3e7ee; }
@@ -112,11 +112,17 @@ QMenu::separator { height: 1px; background: #262b36; margin: 4px 8px; }
 
 QToolTip { background: #1d212b; color: #e3e7ee; border: 1px solid #2a3040; border-radius: 6px; padding: 4px 8px; }
 
-QStatusBar { background: #0d0f13; border-top: 1px solid #1f232c; color: #9aa3b2; }
+QMainWindow, QMainWindow > QWidget { background: #111318; }
+QStatusBar { background: #111318; border: none; color: #9aa3b2; }
 QStatusBar::item { border: none; }
 QStatusBar QLabel { color: #9aa3b2; }
 QProgressBar { background: #232836; border: none; border-radius: 4px; color: #e3e7ee; text-align: center; min-height: 14px; }
 QProgressBar::chunk { background: #4c8dff; border-radius: 4px; }
+
+/* scroll areas inside cards/dialogs take the colour of what they sit on */
+QGroupBox QScrollArea, QGroupBox QScrollArea > QWidget > QWidget, QDialog QScrollArea, QDialog QScrollArea > QWidget > QWidget,
+QGroupBox QStackedWidget, QGroupBox QStackedWidget > QWidget { background: transparent; border: none; }
+QDialog QScrollArea { background: transparent; border: none; }
 
 QSplitter::handle { background: transparent; }
 QSplitter::handle:hover { background: #262b36; }
