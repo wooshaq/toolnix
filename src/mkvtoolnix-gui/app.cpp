@@ -31,6 +31,7 @@
 #include "common/unique_numbers.h"
 #include "common/version.h"
 #include "mkvtoolnix-gui/app.h"
+#include "mkvtoolnix-gui/util/wsq_style.h"
 #include "mkvtoolnix-gui/jobs/program_runner.h"
 #include "mkvtoolnix-gui/main_window/main_window.h"
 #include "mkvtoolnix-gui/merge/tool.h"
@@ -625,6 +626,7 @@ App::run() {
   QDir::setCurrent(QDir::homePath());
 
   setupAppearance();
+  Util::applyWsQAppStyle();   // WsQ: dark card style for every window and dialog
 
   auto mainWindow = std::make_unique<MainWindow>();
   // WsQ: keep the window invisible until it has been laid out and painted once, so the

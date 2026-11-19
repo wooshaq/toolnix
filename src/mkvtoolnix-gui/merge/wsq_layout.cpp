@@ -183,6 +183,15 @@ trackDetail(Track const &track) {
   return {};
 }
 
+// the row may be wider than the visible area (saved column widths) – never paint past the viewport
+QRect
+visibleRowRect(QStyleOptionViewItem const &option, QWidget *view) {
+  auto rect = option.rect;
+  if (auto itemView = qobject_cast<QAbstractItemView *>(view))
+    rect.setRight(std::min(rect.right(), itemView->viewport()->width() - 2));
+  return rect;
+}
+
 class TrackRowDelegate : public QStyledItemDelegate {
 public:
   TrackModel *m_model;
@@ -207,7 +216,8 @@ public:
     auto c        = rowColors(*m_view);
     auto selected = option.state & QStyle::State_Selected;
     auto on       = index.sibling(index.row(), 0).data(Qt::CheckStateRole).toInt() == Qt::Checked;
-    auto r        = QRectF{option.rect}.adjusted(1, 1.5, -1, -1.5);
+    auto visible  = visibleRowRect(option, m_view);
+    auto r        = QRectF{visible}.adjusted(1, 1.5, -1, -1.5);
     auto cy       = r.center().y();
 
     painter->save();
@@ -229,7 +239,7 @@ public:
     small.setPointSizeF(font.pointSizeF() * 0.88);
 
     // toggle
-    auto tRect = QRectF{toggleRect(option.rect)};
+    auto tRect = QRectF{toggleRect(visible)};
     painter->setBrush(on ? c.accent : c.toggleOff);
     painter->drawRoundedRect(tRect, 8, 8);
     painter->setBrush(Qt::white);
@@ -330,7 +340,7 @@ public:
   editorEvent(QEvent *event, QAbstractItemModel *model, QStyleOptionViewItem const &option, QModelIndex const &index) override {
     if ((event->type() == QEvent::MouseButtonRelease) || (event->type() == QEvent::MouseButtonPress) || (event->type() == QEvent::MouseButtonDblClick)) {
       auto pos = static_cast<QMouseEvent *>(event)->position().toPoint();
-      if (toggleRect(option.rect).adjusted(-4, -6, 4, 6).contains(pos)) {
+      if (toggleRect(visibleRowRect(option, m_view)).adjusted(-4, -6, 4, 6).contains(pos)) {
         if (event->type() == QEvent::MouseButtonRelease) {
           auto idx   = index.sibling(index.row(), 0);
           auto state = idx.data(Qt::CheckStateRole).toInt() == Qt::Checked ? Qt::Unchecked : Qt::Checked;
@@ -364,7 +374,7 @@ public:
 
     auto c        = rowColors(*m_view);
     auto selected = option.state & QStyle::State_Selected;
-    auto r        = QRectF{option.rect}.adjusted(1, 1.5, -1, -1.5);
+    auto r        = QRectF{visibleRowRect(option, m_view)}.adjusted(1, 1.5, -1, -1.5);
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
@@ -434,6 +444,8 @@ hideAllButFirstColumn(QTreeView &view) {
   view.setColumnHidden(0, false);
   for (auto col = 1, num = view.model()->columnCount(); col < num; ++col)
     view.setColumnHidden(col, true);
+  if (view.header()->count() > 0)
+    view.header()->setSectionResizeMode(0, QHeaderView::Stretch);
 }
 
 void
@@ -447,6 +459,7 @@ turnIntoCardList(QTreeView &view) {
   QObject::connect(view.model(), &QAbstractItemModel::modelReset,      &view, [&view]() { hideAllButFirstColumn(view); });
   QObject::connect(view.header(), &QHeaderView::sectionCountChanged,   &view, [&view]() { QTimer::singleShot(0, &view, [&view]() { hideAllButFirstColumn(view); }); });
   view.header()->setStretchLastSection(true);
+  view.header()->setMinimumSectionSize(40);
   view.setRootIsDecorated(false);
   view.setIndentation(14);
   view.setUniformRowHeights(false);

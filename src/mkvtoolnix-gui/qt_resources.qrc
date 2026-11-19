@@ -3,6 +3,7 @@
 <RCC version='1.0'>
  <qresource>
   <file alias='wsq/chevron-down.svg'>../../share/wsq/chevron-down.svg</file>
+  <file alias='wsq/chevron-up.svg'>../../share/wsq/chevron-up.svg</file>
   <file alias='CODE_OF_CONDUCT.md'>../../CODE_OF_CONDUCT.md</file>
   <file alias='icons/mkvtoolnix-gui/index.theme'>../../share/icons/index.theme</file>
   <file alias='icons/mkvtoolnix-gui/mkvtoolnix/mkvextract.svg' compress='9' compress-algo='zstd'>../../share/icons/mkvtoolnix/mkvextract.svg</file>

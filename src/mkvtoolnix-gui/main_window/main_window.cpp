@@ -452,7 +452,7 @@ MainWindow::retranslateUi() {
   p->ui->retranslateUi(this);
   p->statusBarProgress->retranslateUi();
 
-  setWindowTitle(Q(get_version_info("MKVToolNix GUI")));
+  setWindowTitle(u"Toolnix WsQ 103.0.6 · "_s + Q(get_version_info("MKVToolNix GUI")));  // WsQ: own revision in the title
 
   p->ui->tool->setUpdatesEnabled(false);
 
