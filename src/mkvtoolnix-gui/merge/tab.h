@@ -275,6 +275,7 @@ protected:
   void wsqSetupInputCards();
   void wsqSyncTrackCard();
   void wsqCleanPropertyLabels();
+  QString wsqExtractedSourceAttachment(Track const &attachedFile);
   void wsqRetranslateUi();
   void wsqApplyStyleSheet();
   void wsqScheduleShelfRefresh();

@@ -18819,3 +18819,15 @@ msgstr "Mniej ▴"
 
 msgid "More: accessibility, timestamps, FPS ▾"
 msgstr "Więcej: dostępność, znaczniki czasu, FPS ▾"
+
+msgid "Attachment inside the source file %1"
+msgstr "Załącznik zapisany w pliku źródłowym %1"
+
+msgid "in the source file:"
+msgstr "w pliku źródłowym:"
+
+msgid "✓ copy to output"
+msgstr "✓ kopiuj do wyniku"
+
+msgid "✕ don't copy"
+msgstr "✕ nie kopiuj"

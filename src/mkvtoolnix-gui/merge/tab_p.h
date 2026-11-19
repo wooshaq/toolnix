@@ -9,6 +9,7 @@
 #include "mkvtoolnix-gui/merge/track_model.h"
 
 #include <QHash>
+#include <QSet>
 #include <QPixmap>
 
 class QComboBox;
@@ -81,6 +82,7 @@ class TabPrivate {
   QPushButton *wsqMoreButton{};
   QList<QPushButton *> wsqFlagButtons;
   bool wsqFullPropertiesUseTabs{};
+  QSet<QString> wsqExtracting;
 
   debugging_option_c debugTrackModel{"track_model"};
 

@@ -10,7 +10,9 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDateTime>
+#include <QProcess>
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QMouseEvent>
@@ -44,6 +46,7 @@
 #include "common/qt.h"
 #include "common/strings/formatting.h"
 #include "mkvtoolnix-gui/main_window/main_window.h"
+#include "mkvtoolnix-gui/merge/attached_file_model.h"
 #include "mkvtoolnix-gui/merge/attachment_model.h"
 #include "mkvtoolnix-gui/merge/source_file.h"
 #include "mkvtoolnix-gui/merge/source_file_model.h"
@@ -644,6 +647,34 @@ Tab::wsqApplyStyleSheet() {
     "  padding: 0 8px; min-height: 24px; color: %7; }"
     "QWidget#wProperties QLineEdit:focus, QTabWidget#twProperties QLineEdit:focus { border-color: %13; }"
     "QWidget#wProperties QCheckBox, QWidget#wProperties QRadioButton { color: %7; font-weight: normal; }"
+    "QFrame#wsqSourceTile { background: %4; border: 1px dashed %10; border-radius: 10px; }"
+    "QToolButton#wsqKeepButton { background: transparent; border: 1px solid %6; border-radius: 6px; padding: 2px 8px; color: %8; }"
+    "QToolButton#wsqKeepButton:checked { background: %12; border-color: %13; color: %7; }"
+    "QWidget#outputTab QGroupBox, QWidget#attachmentsTab QGroupBox { background: %1; border: 1px solid %2; border-radius: 12px;"
+    "  margin-top: 26px; padding: 14px 10px 10px 10px; font-weight: 600; color: %8; }"
+    "QWidget#outputTab QGroupBox::title, QWidget#attachmentsTab QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;"
+    "  left: 6px; top: 4px; padding: 0 2px; color: %8; }"
+    "QWidget#outputTab QLabel, QWidget#attachmentsTab QLabel { color: %8; font-weight: normal; background: transparent; }"
+    "QWidget#outputTab QLineEdit, QWidget#attachmentsTab QLineEdit { background: %5; border: 1px solid %6; border-radius: 7px;"
+    "  padding: 0 8px; min-height: 24px; color: %7; font-weight: normal; }"
+    "QWidget#outputTab QLineEdit:focus, QWidget#attachmentsTab QLineEdit:focus { border-color: %13; }"
+    "QWidget#outputTab QLineEdit:disabled, QWidget#attachmentsTab QLineEdit:disabled { color: %8; border-color: %2; }"
+    "QWidget#outputTab QComboBox, QWidget#attachmentsTab QComboBox { background: %5; border: 1px solid %6; border-radius: 7px;"
+    "  padding: 2px 8px; min-height: 22px; color: %7; font-weight: normal; }"
+    "QWidget#outputTab QComboBox:disabled, QWidget#attachmentsTab QComboBox:disabled { color: %8; border-color: %2; }"
+    "QWidget#outputTab QComboBox::drop-down, QWidget#attachmentsTab QComboBox::drop-down { border: none; width: 22px; }"
+    "QWidget#outputTab QComboBox::down-arrow, QWidget#attachmentsTab QComboBox::down-arrow { image: url(:/wsq/chevron-down.svg); width: 12px; height: 12px; }"
+    "QWidget#outputTab QPushButton, QWidget#attachmentsTab QPushButton { background: %9; border: 1px solid %6; border-radius: 7px; min-height: 24px; min-width: 28px; padding: 0 6px; }"
+    "QWidget#outputTab QPushButton:hover, QWidget#attachmentsTab QPushButton:hover { border-color: %13; }"
+    "QWidget#outputTab QCheckBox, QWidget#attachmentsTab QCheckBox { color: %7; font-weight: normal; }"
+    "QWidget#outputTab QCheckBox:disabled { color: %8; }"
+    "QWidget#attachmentsTab QTreeView { background: %1; border: 1px solid %2; border-radius: 10px; color: %7;"
+    "  selection-background-color: %12; selection-color: %7; outline: 0; }"
+    "QWidget#attachmentsTab QTreeView::item { padding: 4px 2px; border: none; }"
+    "QWidget#attachmentsTab QTreeView::item:selected { background: %12; }"
+    "QWidget#attachmentsTab QHeaderView::section { background: %1; color: %8; border: none; border-bottom: 1px solid %2; padding: 5px 8px; font-weight: 600; }"
+    "QWidget#attachmentsTab QHeaderView { background: transparent; border: none; }"
+    "QWidget#attachmentsTab QLabel[wsqSection=\"true\"] { font-weight: 600; letter-spacing: 1px; }"
     "QFrame#wsqSegment { background: %5; border: none; border-radius: 9px; }"
     "QPushButton#wsqFlagButton { background: transparent; border: none; border-radius: 7px; color: %8; padding: 6px 4px; min-height: 18px; }"
     "QPushButton#wsqFlagButton:hover { color: %7; }"
@@ -928,6 +959,9 @@ Tab::setupWsQLayout() {
   connect(p.attachmentsModel, &QStandardItemModel::dataChanged, this, [this]() { wsqScheduleShelfRefresh(); });
   connect(p.attachmentsModel, &QStandardItemModel::modelReset,  this, [this]() { wsqScheduleShelfRefresh(); });
   connect(p.filesModel,       &QStandardItemModel::rowsInserted, this, [this]() { wsqScheduleShelfRefresh(); });
+  connect(p.attachedFilesModel, &QStandardItemModel::rowsInserted, this, [this]() { wsqScheduleShelfRefresh(); });
+  connect(p.attachedFilesModel, &QStandardItemModel::rowsRemoved,  this, [this]() { wsqScheduleShelfRefresh(); });
+  connect(p.attachedFilesModel, &QStandardItemModel::itemChanged,  this, [this]() { wsqScheduleShelfRefresh(); });
   connect(p.filesModel,       &QStandardItemModel::rowsRemoved,  this, [this]() { wsqScheduleShelfRefresh(); });
   connect(p.tracksModel,      &QStandardItemModel::itemChanged,  this, [this]() { wsqScheduleShelfRefresh(); });
 
@@ -990,7 +1024,7 @@ Tab::wsqSetupInputCards() {
   connect(p.tracksModel, &QStandardItemModel::dataChanged, this, [this]() { p_func()->ui->tracks->viewport()->update(); });
   connect(p.filesModel,  &QStandardItemModel::dataChanged, this, [this]() { p_func()->ui->files->viewport()->update(); });
 
-  for (auto label : { p.ui->tracksLabel, p.ui->filesLabel })
+  for (auto label : { p.ui->tracksLabel, p.ui->filesLabel, p.ui->attachedFilesLabel, p.ui->attachmentsLabel })
     label->setProperty("wsqSection", true);
   p.ui->propertiesLabel->hide();
 
@@ -1106,7 +1140,7 @@ Tab::wsqSetupInputCards() {
   });
 
   // the language field is a link label – keep it in the normal text colour
-  for (auto label : p.ui->trackLanguage->findChildren<QWidget *>()) {
+  for (auto label : p.ui->trackLanguage->findChildren<QWidget *>() + p.ui->chapterLanguage->findChildren<QWidget *>()) {
     auto pal = label->palette();
     pal.setColor(QPalette::Link,        pal.color(QPalette::Text));
     pal.setColor(QPalette::LinkVisited, pal.color(QPalette::Text));
@@ -1188,6 +1222,51 @@ Tab::wsqCleanPropertyLabels() {
       if (text != label->text())
         label->setText(text);
     }
+}
+
+QString
+Tab::wsqExtractedSourceAttachment(Track const &attachedFile) {
+  auto &p = *p_func();
+
+  auto sourceInfo = QFileInfo{attachedFile.m_file->m_fileName};
+  auto key        = QString::fromLatin1(QCryptographicHash::hash(u"%1|%2|%3|%4"_s.arg(sourceInfo.absoluteFilePath()).arg(sourceInfo.lastModified().toMSecsSinceEpoch()).arg(attachedFile.m_id).arg(attachedFile.m_name).toUtf8(), QCryptographicHash::Md5).toHex());
+  auto suffix     = QFileInfo{attachedFile.m_name}.suffix();
+  auto dir        = QDir{QDir::tempPath()};
+  dir.mkpath(u"toolnix-wsq-covers"_s);
+  auto target     = dir.filePath(u"toolnix-wsq-covers/%1.%2"_s.arg(key, suffix.isEmpty() ? u"img"_s : suffix));
+
+  if (QFileInfo{target}.size() > 0)
+    return target;
+
+  if (p.wsqExtracting.contains(target))
+    return {};
+
+  auto mkvextract = Util::Settings::exeWithPath(u"mkvextract"_s);
+  if (mkvextract.isEmpty())
+    return {};
+
+  p.wsqExtracting << target;
+
+  auto process = new QProcess{this};
+#if defined(SYS_WINDOWS)
+  process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) { args->flags |= 0x08000000; }); // CREATE_NO_WINDOW
+#endif
+  connect(process, &QProcess::finished, this, [this, process, target]() {
+    p_func()->wsqExtracting.remove(target);
+    process->deleteLater();
+    p_func()->wsqThumbCache.clear();
+    wsqScheduleShelfRefresh();
+  });
+  connect(process, &QProcess::errorOccurred, this, [this, process, target](QProcess::ProcessError error) {
+    if (error != QProcess::FailedToStart)
+      return;
+    p_func()->wsqExtracting.remove(target);
+    process->deleteLater();
+  });
+
+  process->start(mkvextract, { QDir::toNativeSeparators(attachedFile.m_file->m_fileName), u"attachments"_s, u"%1:%2"_s.arg(attachedFile.m_id).arg(QDir::toNativeSeparators(target)) });
+
+  return {};
 }
 
 void
@@ -1376,6 +1455,72 @@ Tab::wsqRefreshShelf() {
 
   p.wsqTilesLayout->addWidget(p.wsqNewestTile);
   p.wsqTilesLayout->addStretch(1);
+
+  // covers (images) already inside the source files – shown at the right end of the shelf
+  for (auto row = 0, numRows = p.attachedFilesModel->rowCount(); row < numRows; ++row) {
+    auto attachedFile = p.attachedFilesModel->attachedFileForRow(row);
+    if (!attachedFile || !attachedFile->m_file)
+      continue;
+
+    auto mime   = attachedFile->m_codec.toLower();
+    auto suffix = QFileInfo{attachedFile->m_name}.suffix().toLower();
+    if (!mime.startsWith(u"image/"_s) && !QStringList{u"jpg"_s, u"jpeg"_s, u"png"_s, u"webp"_s, u"bmp"_s, u"gif"_s}.contains(suffix))
+      continue;
+
+    auto image = wsqExtractedSourceAttachment(*attachedFile);
+    auto tile  = new QFrame{p.wsqTilesContainer};
+    tile->setObjectName(u"wsqSourceTile"_s);
+    tile->setFixedSize(250, 122);
+    tile->setToolTip(QY("Attachment inside the source file %1").arg(QDir::toNativeSeparators(attachedFile->m_file->m_fileName)));
+
+    auto tileLayout = new QHBoxLayout{tile};
+    tileLayout->setContentsMargins(8, 8, 8, 8);
+    tileLayout->setSpacing(10);
+
+    auto thumb = new QLabel{tile};
+    thumb->setFixedSize(s_thumbSize);
+    thumb->setPixmap(image.isEmpty() ? placeholderThumbnail(u"…"_s, s_thumbSize, dark ? QColor{u"#232836"_s} : QColor{u"#e3e7ef"_s}, dark ? QColor{u"#d3d8e0"_s} : QColor{u"#3a4050"_s}, devicePixelRatioF(), false)
+                                     : wsqThumbnailFor(image, attachedFile->m_codec, s_thumbSize));
+    tileLayout->addWidget(thumb, 0, Qt::AlignTop);
+
+    auto textLayout = new QVBoxLayout;
+    textLayout->setSpacing(2);
+
+    auto name = new QLabel{tile};
+    name->setObjectName(u"wsqTileName"_s);
+    name->setText(name->fontMetrics().elidedText(attachedFile->m_name, Qt::ElideMiddle, 150));
+    textLayout->addWidget(name);
+
+    auto from = new QLabel{QY("in the source file:"), tile};
+    from->setObjectName(u"wsqMuted"_s);
+    textLayout->addWidget(from);
+
+    auto src = new QLabel{tile};
+    src->setObjectName(u"wsqTileOriginal"_s);
+    src->setText(src->fontMetrics().elidedText(QFileInfo{attachedFile->m_file->m_fileName}.fileName(), Qt::ElideMiddle, 150));
+    textLayout->addWidget(src);
+    textLayout->addStretch(1);
+
+    auto keep = new QToolButton{tile};
+    keep->setObjectName(u"wsqKeepButton"_s);
+    keep->setCheckable(true);
+    keep->setChecked(attachedFile->m_muxThis);
+    keep->setCursor(Qt::PointingHandCursor);
+    keep->setText(attachedFile->m_muxThis ? QY("✓ copy to output") : QY("✕ don't copy"));
+    textLayout->addWidget(keep, 0, Qt::AlignLeft);
+
+    tileLayout->addLayout(textLayout, 1);
+
+    auto attachedFilePtr = attachedFile.get();
+    connect(keep, &QToolButton::clicked, this, [this, attachedFilePtr](bool checked) {
+      attachedFilePtr->m_muxThis = checked;
+      p_func()->attachedFilesModel->attachedFileUpdated(*attachedFilePtr);
+      wsqScheduleShelfRefresh();
+    });
+
+    p.wsqTilesLayout->addWidget(tile);
+    p.wsqTiles << tile;
+  }
 
   // mux card summary
   auto numTracks  = 0;
