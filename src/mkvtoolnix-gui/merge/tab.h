@@ -7,6 +7,7 @@
 #include "mkvtoolnix-gui/util/settings.h"
 
 #include <QList>
+#include <QPixmap>
 
 class QLineEdit;
 class QStandardItem;
@@ -269,6 +270,20 @@ public Q_SLOTS:
   virtual void setupVerticalTabWidgetInputLayout();
 
 protected:
+  // WsQ: modern layout – wsq_layout.cpp
+  void setupWsQLayout();
+  void wsqRetranslateUi();
+  void wsqApplyStyleSheet();
+  void wsqScheduleShelfRefresh();
+  void wsqRefreshShelf();
+  void wsqChooseAttachmentsFolder();
+  void wsqSetAttachmentsFolder(QString const &folder);
+  QString wsqAttachmentsFolder() const;
+  QPixmap wsqThumbnailFor(QString const &fileName, QString const &mimeType, QSize const &size);
+  bool wsqHandleTileEvent(QObject *watched, QEvent *event);
+
+  virtual bool eventFilter(QObject *watched, QEvent *event) override;
+
   virtual void setupAttachmentsControls();
   virtual void setupControlLists();
   virtual void setupInputControls();

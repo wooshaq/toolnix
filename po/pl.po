@@ -18687,3 +18687,87 @@ msgstr "Nie znaleziono żadnej ścieżki odnoszącej się do specyfikacji edytow
 #~ msgid "{0}: Could not open the sub file"
 #~ msgstr "{0}: Nie można otworzyć pliku sub"
 
+
+# WsQ: modern multiplexer layout (src/mkvtoolnix-gui/merge/wsq_layout.cpp)
+msgid "just now"
+msgstr "przed chwilą"
+
+msgid "%1 min ago"
+msgstr "%1 min temu"
+
+msgid "%1 h ago"
+msgstr "%1 godz. temu"
+
+msgid "%1 days ago"
+msgstr "%1 dni temu"
+
+msgid "DESTINATION FILE"
+msgstr "PLIK WYJŚCIOWY"
+
+msgid "Title = source name"
+msgstr "Tytuł = nazwa źródła"
+
+msgid "Uses the name of the first source file (without extension) as the file title."
+msgstr "Wstawia nazwę pierwszego pliku źródłowego (bez rozszerzenia) jako tytuł pliku."
+
+msgid "Clear"
+msgstr "Wyczyść"
+
+msgid "File title"
+msgstr "Tytuł pliku"
+
+msgid "Folder:"
+msgstr "Folder:"
+
+msgid "Change folder…"
+msgstr "Zmień folder…"
+
+msgid "Details…"
+msgstr "Szczegóły…"
+
+msgid "Edit names, descriptions and MIME types on the \"Attachments\" tab."
+msgstr "Edycja nazw, opisów i typów MIME na zakładce „Załączniki”."
+
+msgid "From folder…"
+msgstr "Z folderu…"
+
+msgid "Select the attachments folder"
+msgstr "Wybierz folder załączników"
+
+msgid "ATTACHMENTS (%1)"
+msgstr "ZAŁĄCZNIKI (%1)"
+
+msgid "choose…"
+msgstr "wybierz…"
+
+msgid "Open the folder in Explorer"
+msgstr "Otwórz folder w Eksploratorze"
+
+msgid "Remove this attachment"
+msgstr "Usuń ten załącznik"
+
+msgid "original:"
+msgstr "oryginał:"
+
+msgid "+ Newest from folder"
+msgstr "+ Najnowszy z folderu"
+
+msgid ""
+"+ Newest from folder\n"
+"(no new files)"
+msgstr ""
+"+ Najnowszy z folderu\n"
+"(brak nowych plików)"
+
+msgid ""
+"+ Newest from folder\n"
+"(choose a folder first)"
+msgstr ""
+"+ Najnowszy z folderu\n"
+"(najpierw wybierz folder)"
+
+msgid "Add source files to begin"
+msgstr "Dodaj pliki źródłowe, aby zacząć"
+
+msgid "%1 of %2 tracks · %3 attachments"
+msgstr "%1 z %2 ścieżek · załączniki: %3"

@@ -8,8 +8,18 @@
 #include "mkvtoolnix-gui/merge/source_file_model.h"
 #include "mkvtoolnix-gui/merge/track_model.h"
 
+#include <QHash>
+#include <QPixmap>
+
 class QComboBox;
+class QFileSystemWatcher;
+class QFrame;
+class QHBoxLayout;
+class QLabel;
 class QMenu;
+class QPushButton;
+class QTimer;
+class QToolButton;
 
 namespace mtx::gui::Merge {
 
@@ -52,6 +62,19 @@ class TabPrivate {
   QString savedState, emptyState;
 
   bool wsqAddedToJobQueue{};   // WsQ: this tab's settings have been sent to the job queue
+
+  // WsQ: modern layout (output card, attachments shelf, mux card) – see wsq_layout.cpp
+  bool wsqLayout{};
+  QLabel *wsqOutputTitle{}, *wsqTitleLabel{}, *wsqDestinationLabel{}, *wsqShelfTitle{}, *wsqFolderLabel{}, *wsqMuxInfo{};
+  QPushButton *wsqTitleFromSource{}, *wsqClearTitle{}, *wsqFolderChip{}, *wsqChangeFolder{}, *wsqShowAttachments{};
+  QWidget *wsqTilesContainer{};
+  QHBoxLayout *wsqTilesLayout{};
+  QToolButton *wsqAddTile{}, *wsqNewestTile{};
+  QList<QFrame *> wsqTiles;
+  QString wsqNewestFile;
+  QTimer *wsqShelfTimer{};
+  QFileSystemWatcher *wsqWatcher{};
+  QHash<QString, QPixmap> wsqThumbCache;
 
   debugging_option_c debugTrackModel{"track_model"};
 

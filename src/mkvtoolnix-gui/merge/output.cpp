@@ -97,6 +97,12 @@ Tab::setupOutputControls() {
 
 void
 Tab::setupOutputFileControls() {
+  // WsQ: title + destination live in the output card at the top (wsq_layout.cpp)
+  if (p_func()->wsqLayout) {
+    p_func()->ui->gbOutputFile->hide();
+    return;
+  }
+
   if (Util::Settings::get().m_mergeAlwaysShowOutputFileControls)
     moveOutputFileNameToGlobal();
   else

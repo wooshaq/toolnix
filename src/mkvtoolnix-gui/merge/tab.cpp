@@ -113,6 +113,7 @@ Tab::Tab(QWidget *parent)
   setupInputControls();
   setupOutputControls();
   setupAttachmentsControls();
+  setupWsQLayout();
 
   setControlValuesFromConfig();
 
@@ -135,6 +136,15 @@ Tab::Tab(QWidget *parent)
 }
 
 Tab::~Tab() {
+}
+
+bool
+Tab::eventFilter(QObject *watched,
+                 QEvent *event) {
+  if (wsqHandleTileEvent(watched, event))
+    return true;
+
+  return QWidget::eventFilter(watched, event);
 }
 
 QString const &
@@ -413,6 +423,7 @@ Tab::retranslateUi() {
   retranslateInputUI();
   retranslateOutputUI();
   retranslateAttachmentsUI();
+  wsqRetranslateUi();
 
   Q_EMIT titleChanged();
 }
