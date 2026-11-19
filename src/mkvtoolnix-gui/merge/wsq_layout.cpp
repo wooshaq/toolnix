@@ -71,6 +71,8 @@ humanAge(QDateTime const &modified) {
     return QY("%1 min ago").arg(secs / 60);
   if (secs < 86400)
     return QY("%1 h ago").arg(secs / 3600);
+  if (secs < 2 * 86400)
+    return QY("yesterday");
   return QY("%1 days ago").arg(secs / 86400);
 }
 
@@ -239,6 +241,8 @@ Tab::wsqApplyStyleSheet() {
     "QToolButton#wsqNewestTile:disabled { background: transparent; border: 1px dashed %10; color: %8; }"
     "QToolButton#addFiles { background: transparent; border: 1.5px dashed %10; border-radius: 9px; color: %8; padding: 6px 10px; }"
     "QToolButton#addFiles:hover { border-color: %13; color: %7; }"
+    "QToolButton#addFiles[popupMode=\"1\"] { padding-right: 26px; }"
+    "QToolButton#addFiles::menu-button { background: transparent; border: none; border-left: 1px dashed %10; width: 20px; }"
     "QToolButton#startMuxing { background: %13; color: white; border: none; border-radius: 11px;"
     "  font-size: 15px; font-weight: 600; padding: 12px 18px; min-height: 28px; }"
     "QToolButton#startMuxing:hover { background: %14; }"
