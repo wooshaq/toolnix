@@ -274,6 +274,7 @@ protected:
   void setupWsQLayout();
   void wsqSetupInputCards();
   void wsqSyncTrackCard();
+  void wsqCleanPropertyLabels();
   void wsqRetranslateUi();
   void wsqApplyStyleSheet();
   void wsqScheduleShelfRefresh();

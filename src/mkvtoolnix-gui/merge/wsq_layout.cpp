@@ -16,7 +16,9 @@
 #include <QMouseEvent>
 #include <QRegularExpression>
 #include <QStyledItemDelegate>
+#include <QToolTip>
 #include <QTreeView>
+#include <QHelpEvent>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -185,9 +187,9 @@ public:
 
   TrackRowDelegate(TrackModel *model, QWidget *view) : QStyledItemDelegate{view}, m_model{model}, m_view{view} {}
 
-  QSize sizeHint(QStyleOptionViewItem const &, QModelIndex const &) const override { return {200, 54}; }
+  QSize sizeHint(QStyleOptionViewItem const &, QModelIndex const &) const override { return {200, 34}; }
 
-  static QRect toggleRect(QRect const &r) { return { r.right() - 12 - 36, r.center().y() - 10, 36, 20 }; }
+  static QRect toggleRect(QRect const &r) { return { r.right() - 10 - 30, r.center().y() - 8, 30, 16 }; }
 
   void
   paint(QPainter *painter, QStyleOptionViewItem const &option, QModelIndex const &index) const override {
@@ -202,110 +204,123 @@ public:
     auto c        = rowColors(*m_view);
     auto selected = option.state & QStyle::State_Selected;
     auto on       = index.sibling(index.row(), 0).data(Qt::CheckStateRole).toInt() == Qt::Checked;
-    auto r        = QRectF{option.rect}.adjusted(2, 3, -2, -3);
+    auto r        = QRectF{option.rect}.adjusted(1, 1.5, -1, -1.5);
+    auto cy       = r.center().y();
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
-    painter->setOpacity(on ? 1.0 : 0.55);
+    painter->setOpacity(on ? 1.0 : 0.5);
 
     painter->setPen(selected ? QPen{c.border, 1} : Qt::NoPen);
     painter->setBrush(selected ? c.rowSelected : c.row);
-    painter->drawRoundedRect(r, 10, 10);
+    painter->drawRoundedRect(r, 7, 7);
 
-    // type bar
     painter->setPen(Qt::NoPen);
     painter->setBrush(typeColor(track->m_type));
-    painter->drawRoundedRect(QRectF{r.left() + 12, r.center().y() - 15, 4, 30}, 2, 2);
+    painter->drawRoundedRect(QRectF{r.left() + 8, cy - 9, 3, 18}, 1.5, 1.5);
 
-    auto font     = option.font;
-    auto bold     = font;
+    auto font  = option.font;
+    auto bold  = font;
     bold.setBold(true);
-    auto small    = font;
-    small.setPointSizeF(font.pointSizeF() * 0.9);
+    auto small = font;
+    small.setPointSizeF(font.pointSizeF() * 0.88);
 
-    // right side: toggle, badges, name, language chip
-    auto right = r.right() - 12;
-
+    // toggle
     auto tRect = QRectF{toggleRect(option.rect)};
     painter->setBrush(on ? c.accent : c.toggleOff);
-    painter->drawRoundedRect(tRect, 10, 10);
+    painter->drawRoundedRect(tRect, 8, 8);
     painter->setBrush(Qt::white);
-    painter->drawEllipse(QRectF{on ? tRect.right() - 18 : tRect.left() + 2, tRect.top() + 2, 16, 16});
-    right = tRect.left() - 14;
+    painter->drawEllipse(QRectF{on ? tRect.right() - 14 : tRect.left() + 2, tRect.top() + 2, 12, 12});
+    auto right = tRect.left() - 10;
 
+    // badges
     QStringList badges;
     if (!track->isChapters() && !track->isGlobalTags() && !track->isTags() && !track->isAttachment()) {
-      if (track->m_defaultTrackFlag)        badges << u"DOM"_s;
-      if (track->m_forcedTrackFlag == 1)    badges << u"WYM"_s;
-      if (track->m_originalFlag)            badges << u"ORG"_s;
-      if (track->m_commentaryFlag)          badges << u"KOM"_s;
+      if (track->m_defaultTrackFlag)     badges << u"DOM"_s;
+      if (track->m_forcedTrackFlag == 1) badges << u"WYM"_s;
+      if (track->m_originalFlag)         badges << u"ORG"_s;
+      if (track->m_commentaryFlag)       badges << u"KOM"_s;
     }
-
     auto badgeFont = small;
     badgeFont.setBold(true);
+    badgeFont.setPointSizeF(small.pointSizeF() * 0.92);
     painter->setFont(badgeFont);
-    auto bx = right - 112;
+    auto badgeArea = 92;
+    auto bx        = right - badgeArea;
     for (auto const &badge : badges) {
-      auto w = painter->fontMetrics().horizontalAdvance(badge) + 12;
+      auto w = painter->fontMetrics().horizontalAdvance(badge) + 10;
       if (bx + w > right)
         break;
-      auto br = QRectF{double(bx), r.center().y() - 10, double(w), 20};
+      auto br = QRectF{double(bx), cy - 8, double(w), 16};
       painter->setPen(Qt::NoPen);
       painter->setBrush(c.badge);
-      painter->drawRoundedRect(br, 5, 5);
+      painter->drawRoundedRect(br, 4, 4);
       painter->setPen(c.badgeText);
       painter->drawText(br, Qt::AlignCenter, badge);
-      bx += w + 4;
+      bx += w + 3;
     }
-    right -= 112 + 12;
+    right -= badgeArea + 8;
 
-    // track name
+    // name
     painter->setFont(font);
-    auto nameW  = 150;
-    auto name   = track->m_name.isEmpty() ? u"—"_s : track->m_name;
+    auto nameW = 130;
+    auto name  = track->m_name.isEmpty() ? u"—"_s : track->m_name;
     painter->setPen(c.muted.lighter(125));
     painter->drawText(QRectF{right - nameW, r.top(), double(nameW), r.height()}, Qt::AlignVCenter | Qt::AlignLeft, painter->fontMetrics().elidedText(name, Qt::ElideRight, nameW));
-    right -= nameW + 12;
+    right -= nameW + 8;
 
     // language chip
     auto lang = track->m_language.is_valid() ? Q(track->m_language.format()) : u"—"_s;
     painter->setFont(small);
-    auto lw   = std::max(40, painter->fontMetrics().horizontalAdvance(lang) + 18);
-    auto lr   = QRectF{right - lw, r.center().y() - 11, double(lw), 22};
+    auto lw = std::max(34, painter->fontMetrics().horizontalAdvance(lang) + 14);
+    auto lr = QRectF{right - lw, cy - 9, double(lw), 18};
     painter->setPen(Qt::NoPen);
     painter->setBrush(c.chip);
-    painter->drawRoundedRect(lr, 11, 11);
+    painter->drawRoundedRect(lr, 9, 9);
     painter->setPen(c.chipText);
     painter->drawText(lr, Qt::AlignCenter, lang);
-    right = lr.left() - 14;
+    right = lr.left() - 10;
 
-    // codec + detail / source
-    auto left   = r.left() + 28;
-    auto textW  = std::max(40.0, right - left);
+    // one line: codec · details · source file / ID
+    auto left   = r.left() + 20;
+    auto avail  = std::max(40.0, right - left);
     auto codec  = index.sibling(index.row(), TrackModel::CodecColumn).data().toString();
-    auto type   = index.sibling(index.row(), TrackModel::TypeColumn).data().toString();
     auto detail = trackDetail(*track);
     auto src    = QFileInfo{track->m_file ? track->m_file->m_fileName : QString{}}.fileName();
-    auto line2  = src.isEmpty()       ? type
-                : track->m_id < 0     ? u"%1 · %2"_s.arg(type, src)
-                :                       u"%1 · %2 · ID %3"_s.arg(type, src).arg(track->m_id);
+    auto tail   = src.isEmpty() ? QString{} : track->m_id < 0 ? src : u"%1 · ID %2"_s.arg(src).arg(track->m_id);
+    auto box    = QRectF{left, r.top(), avail, r.height()};
 
     painter->setFont(bold);
     painter->setPen(c.text);
-    auto codecText = painter->fontMetrics().elidedText(codec, Qt::ElideRight, textW);
-    painter->drawText(QRectF{left, r.top() + 7, textW, r.height() / 2 - 4}, Qt::AlignLeft | Qt::AlignVCenter, codecText);
-    if (!detail.isEmpty()) {
-      auto used = painter->fontMetrics().horizontalAdvance(codecText);
+    auto codecText = painter->fontMetrics().elidedText(codec, Qt::ElideRight, avail);
+    painter->drawText(box, Qt::AlignLeft | Qt::AlignVCenter, codecText);
+    auto x = left + painter->fontMetrics().horizontalAdvance(codecText);
+
+    if (!detail.isEmpty() && (x < right)) {
       painter->setFont(font);
-      painter->setPen(c.muted);
-      painter->drawText(QRectF{left + used, r.top() + 7, textW - used, r.height() / 2 - 4}, Qt::AlignLeft | Qt::AlignVCenter,
-                        painter->fontMetrics().elidedText(u" · "_s + detail, Qt::ElideRight, textW - used));
+      painter->setPen(c.muted.lighter(115));
+      auto t = painter->fontMetrics().elidedText(u"  ·  "_s + detail, Qt::ElideRight, right - x);
+      painter->drawText(QRectF{x, r.top(), right - x, r.height()}, Qt::AlignLeft | Qt::AlignVCenter, t);
+      x += painter->fontMetrics().horizontalAdvance(t);
     }
-    painter->setFont(small);
-    painter->setPen(c.muted);
-    painter->drawText(QRectF{left, r.center().y() + 1, textW, r.height() / 2 - 8}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(line2, Qt::ElideMiddle, textW));
+    if (!tail.isEmpty() && (x + 30 < right)) {
+      painter->setFont(small);
+      painter->setPen(c.muted);
+      painter->drawText(QRectF{x, r.top(), right - x, r.height()}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(u"   "_s + tail, Qt::ElideMiddle, right - x));
+    }
 
     painter->restore();
+  }
+
+  bool
+  helpEvent(QHelpEvent *event, QAbstractItemView *view, QStyleOptionViewItem const &option, QModelIndex const &index) override {
+    auto track = m_model->fromIndex(index.sibling(index.row(), 0));
+    if (!track || !event || (event->type() != QEvent::ToolTip))
+      return QStyledItemDelegate::helpEvent(event, view, option, index);
+    auto type = index.sibling(index.row(), TrackModel::TypeColumn).data().toString();
+    auto src  = track->m_file ? QDir::toNativeSeparators(track->m_file->m_fileName) : QString{};
+    QToolTip::showText(event->globalPos(), u"<b>%1</b> (%2)<br>%3<br>ID %4"_s.arg(index.sibling(index.row(), 0).data().toString().toHtmlEscaped(), type.toHtmlEscaped(), src.toHtmlEscaped()).arg(track->m_id), view);
+    return true;
   }
 
   bool
@@ -332,7 +347,7 @@ public:
 
   SourceFileRowDelegate(SourceFileModel *model, QWidget *view) : QStyledItemDelegate{view}, m_model{model}, m_view{view} {}
 
-  QSize sizeHint(QStyleOptionViewItem const &, QModelIndex const &) const override { return {200, 56}; }
+  QSize sizeHint(QStyleOptionViewItem const &, QModelIndex const &) const override { return {200, 42}; }
 
   void
   paint(QPainter *painter, QStyleOptionViewItem const &option, QModelIndex const &index) const override {
@@ -346,14 +361,14 @@ public:
 
     auto c        = rowColors(*m_view);
     auto selected = option.state & QStyle::State_Selected;
-    auto r        = QRectF{option.rect}.adjusted(2, 3, -2, -3);
+    auto r        = QRectF{option.rect}.adjusted(1, 1.5, -1, -1.5);
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
 
     painter->setPen(selected ? QPen{c.border, 1} : Qt::NoPen);
     painter->setBrush(selected ? c.rowSelected : c.row);
-    painter->drawRoundedRect(r, 10, 10);
+    painter->drawRoundedRect(r, 7, 7);
 
     // icon tile: colour of the first track type
     auto hasVideo = false, hasAudio = false;
@@ -362,19 +377,19 @@ public:
       hasAudio |= track->isAudio();
     }
     auto tileColor = hasVideo ? typeColor(TrackType::Video) : hasAudio ? typeColor(TrackType::Audio) : typeColor(TrackType::Subtitles);
-    auto tile      = QRectF{r.left() + 8, r.center().y() - 18, 36, 36};
+    auto tile      = QRectF{r.left() + 6, r.center().y() - 14, 28, 28};
     auto tileBg    = tileColor;
     tileBg.setAlpha(45);
     painter->setPen(Qt::NoPen);
     painter->setBrush(tileBg);
-    painter->drawRoundedRect(tile, 8, 8);
+    painter->drawRoundedRect(tile, 6, 6);
 
     QPen pen{tileColor, 1.7};
     pen.setCapStyle(Qt::RoundCap);
     pen.setJoinStyle(Qt::RoundJoin);
     painter->setPen(pen);
     painter->setBrush(Qt::NoBrush);
-    auto ir = tile.adjusted(9, 11, -9, -11);
+    auto ir = tile.adjusted(7, 8.5, -7, -8.5);
     painter->drawRoundedRect(ir, 2, 2);
     if (hasVideo) {
       painter->drawLine(QPointF{ir.left() + 4, ir.top()}, QPointF{ir.left() + 4, ir.bottom()});
@@ -400,10 +415,10 @@ public:
 
     painter->setFont(bold);
     painter->setPen(c.text);
-    painter->drawText(QRectF{left, r.top() + 8, textW, r.height() / 2 - 4}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(name, Qt::ElideMiddle, textW));
+    painter->drawText(QRectF{left, r.top() + 3, textW, r.height() / 2 - 2}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(name, Qt::ElideMiddle, textW));
     painter->setFont(small);
     painter->setPen(c.muted);
-    painter->drawText(QRectF{left, r.center().y() + 1, textW, r.height() / 2 - 8}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(line2, Qt::ElideRight, textW));
+    painter->drawText(QRectF{left, r.center().y(), textW, r.height() / 2 - 3}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(line2, Qt::ElideRight, textW));
 
     painter->restore();
   }
@@ -613,6 +628,22 @@ Tab::wsqApplyStyleSheet() {
     "QSplitter::handle:vertical { height: 8px; }"
     "QSplitter::handle:horizontal { width: 8px; }"
     "QSplitter::handle:hover { background: %2; border-radius: 3px; }"
+    "QWidget#wProperties QGroupBox, QTabWidget#twProperties QGroupBox { border: none; border-top: 1px solid %2; margin-top: 14px; padding-top: 10px;"
+    "  font-weight: 600; color: %8; background: transparent; }"
+    "QWidget#wProperties QLabel, QTabWidget#twProperties QLabel { color: %8; font-weight: normal; }"
+    "QWidget#wsqTrackCard QComboBox, QWidget#wProperties QComboBox, QTabWidget#twProperties QComboBox {"
+    "  background: %5; border: 1px solid %6; border-radius: 7px; padding: 2px 8px; min-height: 22px; color: %7; font-weight: normal; }"
+    "QWidget#wsqTrackCard QComboBox:hover, QWidget#wProperties QComboBox:hover, QTabWidget#twProperties QComboBox:hover { border-color: %13; }"
+    "QWidget#wsqTrackCard QComboBox:disabled, QWidget#wProperties QComboBox:disabled, QTabWidget#twProperties QComboBox:disabled { color: %8; border-color: %2; }"
+    "QWidget#wsqTrackCard QComboBox::drop-down, QWidget#wProperties QComboBox::drop-down, QTabWidget#twProperties QComboBox::drop-down {"
+    "  border: none; width: 22px; subcontrol-origin: padding; subcontrol-position: center right; }"
+    "QWidget#wsqTrackCard QComboBox::down-arrow, QWidget#wProperties QComboBox::down-arrow, QTabWidget#twProperties QComboBox::down-arrow {"
+    "  image: url(:/wsq/chevron-down.svg); width: 12px; height: 12px; }"
+    "QComboBox QAbstractItemView { background: %5; border: 1px solid %6; selection-background-color: %13; selection-color: white; color: %7; outline: 0; }"
+    "QWidget#wProperties QLineEdit, QTabWidget#twProperties QLineEdit { background: %5; border: 1px solid %6; border-radius: 7px;"
+    "  padding: 0 8px; min-height: 24px; color: %7; }"
+    "QWidget#wProperties QLineEdit:focus, QTabWidget#twProperties QLineEdit:focus { border-color: %13; }"
+    "QWidget#wProperties QCheckBox, QWidget#wProperties QRadioButton { color: %7; font-weight: normal; }"
     "QFrame#wsqSegment { background: %5; border: none; border-radius: 9px; }"
     "QPushButton#wsqFlagButton { background: transparent; border: none; border-radius: 7px; color: %8; padding: 6px 4px; min-height: 18px; }"
     "QPushButton#wsqFlagButton:hover { color: %7; }"
@@ -747,7 +778,7 @@ Tab::setupWsQLayout() {
   if (!cfg.m_splitterSizes.contains(inputSplitter->objectName()))
     cfg.m_splitterSizes[inputSplitter->objectName()] = { 640, 420 };
   if (!cfg.m_splitterSizes.contains(rightSplitter->objectName()))
-    cfg.m_splitterSizes[rightSplitter->objectName()] = { 190, 300, 400, 400 };
+    cfg.m_splitterSizes[rightSplitter->objectName()] = { 150, 260, 400, 400 };
   wsqSetupInputCards();
   cfg.handleSplitterSizes(inputSplitter);
   cfg.handleSplitterSizes(rightSplitter);
@@ -967,7 +998,7 @@ Tab::wsqSetupInputCards() {
     widget->setAttribute(Qt::WA_StyledBackground);
     widget->setProperty("wsqCard", true);
     if (widget->layout())
-      widget->layout()->setContentsMargins(12, 10, 12, 12);
+      widget->layout()->setContentsMargins(10, 8, 10, 10);
   }
 
   // ── compact track properties ──
@@ -977,8 +1008,8 @@ Tab::wsqSetupInputCards() {
   compact->setProperty("wsqCard", true);
 
   auto vbox = new QVBoxLayout{compact};
-  vbox->setContentsMargins(14, 12, 14, 14);
-  vbox->setSpacing(8);
+  vbox->setContentsMargins(12, 9, 12, 11);
+  vbox->setSpacing(6);
 
   auto header = new QHBoxLayout;
   p.wsqTrackTitle = new QLabel{compact};
@@ -996,7 +1027,7 @@ Tab::wsqSetupInputCards() {
 
   auto grid = new QGridLayout;
   grid->setHorizontalSpacing(10);
-  grid->setVerticalSpacing(4);
+  grid->setVerticalSpacing(2);
 
   auto addField = [&](int row, int col, QLabel *&label, QWidget *field, QLabel *oldLabel) {
     label = new QLabel{compact};
@@ -1092,6 +1123,8 @@ Tab::wsqSyncTrackCard() {
   if (!p.wsqMoreButton)
     return;
 
+  wsqCleanPropertyLabels();
+
   auto more    = p.wsqMoreButton->isChecked();
   auto wasMore = p.ui->wProperties->isVisibleTo(this) || p.ui->twProperties->isVisibleTo(this);
   p.ui->wProperties->setVisible(more && !p.wsqFullPropertiesUseTabs);
@@ -1104,7 +1137,7 @@ Tab::wsqSyncTrackCard() {
     for (auto size : sizes)
       total += size;
     auto rows    = std::clamp(p.filesModel->rowCount(), 1, 3);
-    auto files   = std::min(rows * 56 + 64, total / 3);
+    auto files   = std::min(rows * 42 + 74, total / 3);
     auto compact = std::min(p.wsqRightSplitter->widget(1)->sizeHint().height(), total / 3);
     auto rest    = std::max(100, total - files - compact);
     p.wsqRightSplitter->setSizes(p.wsqFullPropertiesUseTabs ? QList<int>{ files, compact, 0, rest } : QList<int>{ files, compact, rest, 0 });
@@ -1135,6 +1168,29 @@ Tab::wsqSyncTrackCard() {
 }
 
 void
+Tab::wsqCleanPropertyLabels() {
+  auto &p = *p_func();
+
+  // full property list: 'Flaga "Śledzenie włączone":' → 'Śledzenie włączone', no trailing colons
+  static auto const s_quoted = QRegularExpression{u"[\"„“”«»]([^\"„“”«»]+)[\"„“”«»]"_s};
+
+  for (auto container : QList<QWidget *>{ p.ui->wProperties, p.ui->twProperties })
+    for (auto label : container->findChildren<QLabel *>()) {
+      auto text   = label->text();
+      auto quoted = s_quoted.match(text);
+      if (quoted.hasMatch())
+        text = quoted.captured(1);
+      text = text.trimmed();
+      if (text.endsWith(u':'))
+        text.chop(1);
+      if (!text.isEmpty())
+        text[0] = text[0].toUpper();
+      if (text != label->text())
+        label->setText(text);
+    }
+}
+
+void
 Tab::wsqRetranslateUi() {
   auto &p = *p_func();
 
@@ -1154,6 +1210,9 @@ Tab::wsqRetranslateUi() {
   p.wsqAddTile->setText(QY("From folder…"));
   p.ui->tracksLabel->setText(QY("TRACKS, CHAPTERS AND TAGS"));
   p.ui->filesLabel->setText(QY("SOURCE FILES"));
+  wsqCleanPropertyLabels();
+  QTimer::singleShot(0, this, [this]() { wsqCleanPropertyLabels(); });
+
   p.wsqTrackTitle->setText(QY("TRACK"));
   p.wsqLblName->setText(QY("Name"));
   p.wsqLblLanguage->setText(QY("Language"));
