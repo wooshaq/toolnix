@@ -295,14 +295,22 @@ MainWindow::setupToolSelector() {
   p->toolJobs          = new Jobs::Tool{p->ui->tool,          p->ui->menuJobQueue};
   p->watchJobTool      = new WatchJobs::Tool{p->ui->tool,     p->ui->menuJobOutput};
 
-  p->ui->tool->appendTab(p->toolMerge,                        QIcon::fromTheme(u"merge"_s),                      QY("Multiplexer"));
+  // WsQ: own outline icons for the icon-only tool rail (grey, blue when selected)
+  auto railIcon = [](QString const &name) {
+    QIcon icon;
+    icon.addFile(u":/wsq/rail-%1.svg"_s.arg(name),        QSize{24, 24}, QIcon::Normal);
+    icon.addFile(u":/wsq/rail-%1-active.svg"_s.arg(name), QSize{24, 24}, QIcon::Selected);
+    return icon;
+  };
+
+  p->ui->tool->appendTab(p->toolMerge,                        railIcon(u"merge"_s),                              QY("Multiplexer"));
   // p->ui->tool->appendTab(createNotImplementedWidget(),        QIcon::fromTheme(u"split"_s),                      QY("Extractor"));
-  p->ui->tool->appendTab(p->toolInfo,                         QIcon::fromTheme(u"document-preview-archive"_s),   QY("Info tool"));
-  p->ui->tool->appendTab(p->toolHeaderEditor,                 QIcon::fromTheme(u"document-edit"_s),              QY("Header editor"));
-  p->ui->tool->appendTab(p->toolChapterEditor,                QIcon::fromTheme(u"story-editor"_s),               QY("Chapter editor"));
+  p->ui->tool->appendTab(p->toolInfo,                         railIcon(u"info"_s),                               QY("Info tool"));
+  p->ui->tool->appendTab(p->toolHeaderEditor,                 railIcon(u"header"_s),                             QY("Header editor"));
+  p->ui->tool->appendTab(p->toolChapterEditor,                railIcon(u"chapters"_s),                           QY("Chapter editor"));
   // p->ui->tool->appendTab(createNotImplementedWidget(),        QIcon::fromTheme(u"document-edit-sign-encrypt"_s), QY("Tags editor"));
-  p->ui->tool->appendTab(p->toolJobs,                         QIcon::fromTheme(u"view-task"_s),                  QY("Job queue"));
-  p->ui->tool->appendTab(p->watchJobTool,                     QIcon::fromTheme(u"system-run"_s),                 QY("Job output"));
+  p->ui->tool->appendTab(p->toolJobs,                         railIcon(u"jobs"_s),                               QY("Job queue"));
+  p->ui->tool->appendTab(p->watchJobTool,                     railIcon(u"output"_s),                             QY("Job output"));
 
   for (auto idx = 0, numTabs = p->ui->tool->count(); idx < numTabs; ++idx) {
     qobject_cast<ToolBase *>(p->ui->tool->widget(idx))->setupUi();
@@ -452,7 +460,7 @@ MainWindow::retranslateUi() {
   p->ui->retranslateUi(this);
   p->statusBarProgress->retranslateUi();
 
-  setWindowTitle(u"Toolnix WsQ 103.0.6 · "_s + Q(get_version_info("MKVToolNix GUI")));  // WsQ: own revision in the title
+  setWindowTitle(u"Toolnix WsQ 103.0.7 · "_s + Q(get_version_info("MKVToolNix GUI")));  // WsQ: own revision in the title
 
   p->ui->tool->setUpdatesEnabled(false);
 

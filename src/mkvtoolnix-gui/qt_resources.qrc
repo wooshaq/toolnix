@@ -4,6 +4,18 @@
  <qresource>
   <file alias='wsq/chevron-down.svg'>../../share/wsq/chevron-down.svg</file>
   <file alias='wsq/chevron-up.svg'>../../share/wsq/chevron-up.svg</file>
+  <file alias='wsq/rail-chapters-active.svg'>../../share/wsq/rail-chapters-active.svg</file>
+  <file alias='wsq/rail-chapters.svg'>../../share/wsq/rail-chapters.svg</file>
+  <file alias='wsq/rail-header-active.svg'>../../share/wsq/rail-header-active.svg</file>
+  <file alias='wsq/rail-header.svg'>../../share/wsq/rail-header.svg</file>
+  <file alias='wsq/rail-info-active.svg'>../../share/wsq/rail-info-active.svg</file>
+  <file alias='wsq/rail-info.svg'>../../share/wsq/rail-info.svg</file>
+  <file alias='wsq/rail-jobs-active.svg'>../../share/wsq/rail-jobs-active.svg</file>
+  <file alias='wsq/rail-jobs.svg'>../../share/wsq/rail-jobs.svg</file>
+  <file alias='wsq/rail-merge-active.svg'>../../share/wsq/rail-merge-active.svg</file>
+  <file alias='wsq/rail-merge.svg'>../../share/wsq/rail-merge.svg</file>
+  <file alias='wsq/rail-output-active.svg'>../../share/wsq/rail-output-active.svg</file>
+  <file alias='wsq/rail-output.svg'>../../share/wsq/rail-output.svg</file>
   <file alias='CODE_OF_CONDUCT.md'>../../CODE_OF_CONDUCT.md</file>
   <file alias='icons/mkvtoolnix-gui/index.theme'>../../share/icons/index.theme</file>
   <file alias='icons/mkvtoolnix-gui/mkvtoolnix/mkvextract.svg' compress='9' compress-algo='zstd'>../../share/icons/mkvtoolnix/mkvextract.svg</file>

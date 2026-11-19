@@ -101,7 +101,7 @@ QSize
 FancyTabBar::tabSizeHint(bool)
   const {
   // WsQ: icon-only rail (labels are shown as tooltips)
-  return QSize{56, 52};
+  return QSize{52, 46};
 }
 
 void
@@ -272,9 +272,9 @@ FancyTabBar::paintTab(QPainter *painter,
   if (!enabled)
     painter->setOpacity(0.5);
 
-  auto const iconSize = 26;
+  auto const iconSize = 22;
   auto const iconRect = QRect{rect.center().x() - iconSize / 2 + 1, rect.center().y() - iconSize / 2 + 1, iconSize, iconSize};
-  tabIcon(tabIndex).paint(painter, iconRect, Qt::AlignCenter, enabled ? QIcon::Normal : QIcon::Disabled);
+  tabIcon(tabIndex).paint(painter, iconRect, Qt::AlignCenter, !enabled ? QIcon::Disabled : selected ? QIcon::Selected : QIcon::Normal);
 
   painter->restore();
 }

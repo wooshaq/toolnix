@@ -365,6 +365,8 @@ protected:
   QString wsqFolderPrefix() const;
   bool wsqFolderPrefixEnabled() const;
   void wsqRedecorateDestination(bool stripOldPrefix);
+  QString wsqTitleOnlyTarget() const;
+  void wsqSaveTitleOnly();
   virtual QString suggestOutputFileNameExtension() const;
   virtual QString generateUniqueOutputFileName(QString const &baseName, QDir const &outputDir, bool removeUniquenessSuffix = false);
 

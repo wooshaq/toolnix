@@ -60,6 +60,7 @@
 #include "mkvtoolnix-gui/util/file_dialog.h"
 #include "mkvtoolnix-gui/util/file.h"
 #include "mkvtoolnix-gui/util/files_drag_drop_widget.h"
+#include "mkvtoolnix-gui/util/message_box.h"
 #include "mkvtoolnix-gui/util/settings.h"
 
 namespace mtx::gui::Merge {
@@ -582,13 +583,13 @@ Tab::wsqApplyStyleSheet() {
     "QLabel#wsqSectionTitle { color: %8; font-weight: 600; letter-spacing: 1px; }"
     "QLabel#wsqFieldLabel, QLabel#wsqMuted { color: %8; }"
     "QFrame#wsqOutputCard QLineEdit { background: %5; border: 1px solid %6; border-radius: 8px;"
-    "  padding: 0 10px; min-height: 36px; font-size: 14px; color: %7; }"
+    "  padding: 0 10px; min-height: 30px; font-size: 13.5px; color: %7; }"
     "QFrame#wsqOutputCard QLineEdit:focus { border-color: %13; }"
     "QFrame#wsqOutputCard QPushButton, QFrame#wsqShelf QPushButton#wsqSmallButton {"
     "  background: %9; border: 1px solid %6; border-radius: 7px; padding: 4px 10px; color: %7; }"
     "QFrame#wsqOutputCard QPushButton:hover, QFrame#wsqShelf QPushButton#wsqSmallButton:hover { border-color: %13; }"
     "QFrame#wsqOutputCard QPushButton#browseOutput, QFrame#wsqOutputCard QPushButton#outputRecentlyUsed {"
-    "  min-width: 36px; max-width: 36px; min-height: 36px; padding: 0; }"
+    "  min-width: 32px; max-width: 32px; min-height: 30px; padding: 0; }"
     "QPushButton#wsqFolderChip { background: %5; border: 1px solid %6; border-radius: 7px; padding: 3px 10px;"
     "  color: %7; font-family: 'Cascadia Mono', Consolas, monospace; }"
     "QPushButton#wsqFolderChip:hover { border-color: %13; }"
@@ -661,6 +662,9 @@ Tab::wsqApplyStyleSheet() {
     "  padding: 0 8px; min-height: 24px; color: %7; }"
     "QWidget#wProperties QLineEdit:focus, QTabWidget#twProperties QLineEdit:focus { border-color: %13; }"
     "QWidget#wProperties QCheckBox, QWidget#wProperties QRadioButton { color: %7; font-weight: normal; }"
+    "QPushButton#wsqPillButton { background: %9; border: 1px solid %6; border-radius: 13px; padding: 3px 14px; color: %8; }"
+    "QPushButton#wsqPillButton:hover { border-color: %13; color: %7; }"
+    "QPushButton#wsqPillButton:disabled { color: %2; border-color: %2; }"
     "QPushButton#wsqFolderToggle { background: %9; border: 1px solid %6; border-radius: 7px; padding: 4px 10px; color: %8; }"
     "QPushButton#wsqFolderToggle:checked { background: %12; border-color: %13; color: %7; }"
     "QFrame#wsqSourceTile { background: %4; border: 1px dashed %10; border-radius: 10px; }"
@@ -731,7 +735,7 @@ Tab::setupWsQLayout() {
   auto outputCard   = new QFrame{this};
   outputCard->setObjectName(u"wsqOutputCard"_s);
   auto outputLayout = new QGridLayout{outputCard};
-  outputLayout->setContentsMargins(16, 12, 16, 14);
+  outputLayout->setContentsMargins(14, 8, 14, 10);
   outputLayout->setHorizontalSpacing(6);
   outputLayout->setVerticalSpacing(5);
 
@@ -961,8 +965,8 @@ Tab::setupWsQLayout() {
   muxCard->setMinimumWidth(280);
   muxCard->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
   auto muxLayout = new QVBoxLayout{muxCard};
-  muxLayout->setContentsMargins(16, 16, 16, 16);
-  muxLayout->setSpacing(10);
+  muxLayout->setContentsMargins(14, 12, 14, 12);
+  muxLayout->setSpacing(8);
   muxLayout->addStretch(1);
 
   p.ui->startMuxing->setParent(muxCard);
@@ -972,17 +976,26 @@ Tab::setupWsQLayout() {
   p.ui->startMuxing->show();
   muxLayout->addWidget(p.ui->startMuxing);
 
+  p.wsqSaveTitle = new QPushButton{muxCard};
+  p.wsqSaveTitle->setObjectName(u"wsqPillButton"_s);
+  p.wsqSaveTitle->setCursor(Qt::PointingHandCursor);
+  muxLayout->addWidget(p.wsqSaveTitle, 0, Qt::AlignHCenter);
+
   p.wsqMuxInfo = new QLabel{muxCard};
   p.wsqMuxInfo->setObjectName(u"wsqMuted"_s);
   p.wsqMuxInfo->setAlignment(Qt::AlignCenter);
+  p.wsqMuxInfo->setWordWrap(true);
   muxLayout->addWidget(p.wsqMuxInfo);
   muxLayout->addStretch(1);
+
+  connect(p.wsqSaveTitle, &QPushButton::clicked, this, &Tab::wsqSaveTitleOnly);
 
   bottomRow->addWidget(shelf, 1);
   bottomRow->addWidget(muxCard, 0);
   outerLayout->addLayout(bottomRow);
 
-  outerLayout->setSpacing(10);
+  outerLayout->setSpacing(8);
+  outerLayout->setContentsMargins(8, 4, 8, 8);
 
   // ── signals ─────────────────────────────────────────────────────────────────
 
@@ -1411,6 +1424,87 @@ Tab::wsqRedecorateDestination(bool stripOldPrefix) {
     p.config.m_destinationAuto = result;
 }
 
+// the one Matroska source file whose title can be changed in place, or an empty string
+QString
+Tab::wsqTitleOnlyTarget()
+  const {
+  auto &p = *p_func();
+
+  if (p.config.m_files.size() != 1)
+    return {};
+
+  auto const &file = p.config.m_files.first();
+  if (!file->m_appendedFiles.isEmpty() || !file->m_additionalParts.isEmpty())
+    return {};
+
+  static auto const s_matroska = QStringList{ u"mkv"_s, u"mka"_s, u"mks"_s, u"mk3d"_s, u"webm"_s };
+  if (!s_matroska.contains(QFileInfo{file->m_fileName}.suffix().toLower()))
+    return {};
+
+  return file->m_fileName;
+}
+
+void
+Tab::wsqSaveTitleOnly() {
+  auto &p = *p_func();
+
+  auto target = wsqTitleOnlyTarget();
+  if (target.isEmpty())
+    return;
+
+  auto mkvpropedit = Util::Settings::exeWithPath(u"mkvpropedit"_s);
+  if (mkvpropedit.isEmpty()) {
+    p.wsqMuxInfo->setText(QY("mkvpropedit was not found next to the program."));
+    return;
+  }
+
+  auto title = p.ui->title->text();
+  auto args  = QStringList{ QDir::toNativeSeparators(target), u"--edit"_s, u"info"_s };
+  if (title.isEmpty())
+    args << u"--delete"_s << u"title"_s;
+  else
+    args << u"--set"_s << u"title=%1"_s.arg(title);
+
+  p.wsqSaveTitle->setEnabled(false);
+  p.wsqMuxInfoLocked = true;
+  p.wsqMuxInfo->setText(QY("Saving the title…"));
+
+  auto process = new QProcess{this};
+  process->setProcessChannelMode(QProcess::MergedChannels);
+
+  connect(process, &QProcess::finished, this, [this, process, target](int exitCode, QProcess::ExitStatus status) {
+    auto &p     = *p_func();
+    auto output = QString::fromUtf8(process->readAll()).trimmed();
+    process->deleteLater();
+
+    p.wsqSaveTitle->setEnabled(!wsqTitleOnlyTarget().isEmpty());
+
+    if ((status == QProcess::NormalExit) && (exitCode == 0))
+      p.wsqMuxInfo->setText(QY("✓ Title saved in %1").arg(QFileInfo{target}.fileName()));
+    else {
+      p.wsqMuxInfo->setText(QY("✕ The title could not be saved"));
+      Util::MessageBox::critical(this)->title(QY("Save title only")).text(output.isEmpty() ? QY("mkvpropedit failed.") : output).exec();
+    }
+
+    QTimer::singleShot(8000, this, [this]() {
+      p_func()->wsqMuxInfoLocked = false;
+      wsqScheduleShelfRefresh();
+    });
+  });
+
+  connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+    if (error != QProcess::FailedToStart)
+      return;
+    auto &p = *p_func();
+    process->deleteLater();
+    p.wsqMuxInfoLocked = false;
+    p.wsqSaveTitle->setEnabled(true);
+    p.wsqMuxInfo->setText(QY("mkvpropedit could not be started."));
+  });
+
+  process->start(mkvpropedit, args);
+}
+
 void
 Tab::wsqRetranslateUi() {
   auto &p = *p_func();
@@ -1420,6 +1514,8 @@ Tab::wsqRetranslateUi() {
 
   p.wsqOutputTitle->setText(QY("DESTINATION FILE"));
   p.wsqTitleFromSource->setText(QY("Title = source name"));
+  p.wsqSaveTitle->setText(QY("Save title only"));
+  p.wsqSaveTitle->setToolTip(QY("Writes the \"File title\" into the source file itself (mkvpropedit) – no multiplexing, the file is changed in place."));
   p.wsqFolderToggle->setText(p.wsqFolderToggle->isChecked() ? QY("✓ Folder name in front") : QY("Folder name in front"));
   p.wsqFolderToggle->setToolTip(QY("Puts the name of the source file's folder in front of the destination file name: \"Folder Name - Title\". The setting is remembered."));
   p.wsqTitleFromSource->setToolTip(QY("Uses the name of the first source file (without extension) as the file title."));
@@ -1676,7 +1772,9 @@ Tab::wsqRefreshShelf() {
         ++numEnabled;
     }
 
-  p.wsqMuxInfo->setText(p.config.m_files.isEmpty() ? QY("Add source files to begin") : QY("%1 of %2 tracks · %3 attachments").arg(numEnabled).arg(numTracks).arg(attachments.size()));
+  if (!p.wsqMuxInfoLocked)
+    p.wsqMuxInfo->setText(p.config.m_files.isEmpty() ? QY("Add source files to begin") : QY("%1 of %2 tracks · %3 attachments").arg(numEnabled).arg(numTracks).arg(attachments.size()));
+  p.wsqSaveTitle->setEnabled(!wsqTitleOnlyTarget().isEmpty());
 
   Q_UNUSED(dark);
 }

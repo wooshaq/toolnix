@@ -18840,3 +18840,27 @@ msgstr "Nazwa folderu na początku"
 
 msgid "Puts the name of the source file's folder in front of the destination file name: \"Folder Name - Title\". The setting is remembered."
 msgstr "Dodaje nazwę folderu pliku źródłowego na początku nazwy pliku docelowego: „Nazwa Folderu - Tytuł”. Ustawienie jest zapamiętywane."
+
+msgid "Save title only"
+msgstr "Zapisz tylko tytuł"
+
+msgid "Writes the \"File title\" into the source file itself (mkvpropedit) – no multiplexing, the file is changed in place."
+msgstr "Zapisuje „Tytuł pliku” bezpośrednio w pliku źródłowym (mkvpropedit) – bez multipleksowania, plik jest zmieniany na miejscu."
+
+msgid "mkvpropedit was not found next to the program."
+msgstr "Nie znaleziono mkvpropedit obok programu."
+
+msgid "Saving the title…"
+msgstr "Zapisywanie tytułu…"
+
+msgid "✓ Title saved in %1"
+msgstr "✓ Tytuł zapisany w %1"
+
+msgid "✕ The title could not be saved"
+msgstr "✕ Nie udało się zapisać tytułu"
+
+msgid "mkvpropedit failed."
+msgstr "mkvpropedit zakończył się błędem."
+
+msgid "mkvpropedit could not be started."
+msgstr "Nie udało się uruchomić mkvpropedit."

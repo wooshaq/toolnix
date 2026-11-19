@@ -179,6 +179,10 @@ Tool::setupUi() {
   p.ui->merges->setTabBarAutoHide(true);
   p.ui->merges->setDocumentMode(true);
 
+  // WsQ: no extra frame around the multiplexer (smaller gap below the menu)
+  p.ui->verticalLayout_3->setContentsMargins(0, 0, 0, 0);
+  p.ui->horizontalLayout_5->setContentsMargins(0, 0, 0, 0);
+
   // WsQ: same dark background as the multiplexer tab around it (no grey frame)
   if (QApplication::palette().color(QPalette::Window).lightness() < 128) {
     auto pal = QApplication::palette();
