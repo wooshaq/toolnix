@@ -602,13 +602,25 @@ Tab::wsqApplyStyleSheet() {
     "  padding: 0 8px; min-height: 28px; color: %7; }"
     "QWidget#wsqTrackCard QLineEdit:focus { border-color: %13; }"
     "QScrollArea#propertiesScrollArea, QTabWidget#twProperties::pane { background: %1; border: 1px solid %2; border-radius: 12px; }"
+    "QScrollBar:vertical { background: transparent; width: 10px; margin: 2px 2px 2px 0; border: none; }"
+    "QScrollBar:horizontal { background: transparent; height: 10px; margin: 0 2px 2px 2px; border: none; }"
+    "QScrollBar::handle:vertical { background: %16; border-radius: 4px; min-height: 28px; margin: 0 1px; }"
+    "QScrollBar::handle:horizontal { background: %16; border-radius: 4px; min-width: 28px; margin: 1px 0; }"
+    "QScrollBar::handle:hover, QScrollBar::handle:pressed { background: %13; }"
+    "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; background: none; }"
+    "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
+    "QSplitter::handle { background: transparent; }"
+    "QSplitter::handle:vertical { height: 8px; }"
+    "QSplitter::handle:horizontal { width: 8px; }"
+    "QSplitter::handle:hover { background: %2; border-radius: 3px; }"
     "QFrame#wsqSegment { background: %5; border: none; border-radius: 9px; }"
     "QPushButton#wsqFlagButton { background: transparent; border: none; border-radius: 7px; color: %8; padding: 6px 4px; min-height: 18px; }"
     "QPushButton#wsqFlagButton:hover { color: %7; }"
     "QPushButton#wsqFlagButton:checked { background: %13; color: white; }"
     "QPushButton#wsqFlagButton:disabled { color: %2; }"
   }.arg(card, cardBrd, shelf, tile, field, fieldB, text, muted, button, dashed, newest)
-   .arg(dark ? u"#1b2a45"_s : u"#d6e5ff"_s, accent, accentH, accentP);
+   .arg(dark ? u"#1b2a45"_s : u"#d6e5ff"_s, accent, accentH, accentP)
+   .arg(dark ? u"#353c4c"_s : u"#c2c9d6"_s);
 
   setStyleSheet(css);
 
@@ -1040,6 +1052,12 @@ Tab::wsqSetupInputCards() {
   vbox->addWidget(segment);
   vbox->addStretch(1);
 
+  // these are in the compact card / the row toggle already – don't show them twice in the full list
+  for (auto widget : QList<QWidget *>{ p.ui->muxThisLabel, p.ui->muxThis, p.ui->defaultTrackFlagLabel, p.ui->defaultTrackFlag,
+                                       p.ui->forcedTrackFlagLabel, p.ui->forcedTrackFlag, p.ui->originalFlagLabel, p.ui->originalFlag,
+                                       p.ui->commentaryFlagLabel, p.ui->commentaryFlag })
+    widget->hide();
+
   p.wsqRightSplitter->insertWidget(1, compact);
   p.wsqRightSplitter->setStretchFactor(1, 0);
 
@@ -1085,7 +1103,8 @@ Tab::wsqSyncTrackCard() {
     auto total = 0;
     for (auto size : sizes)
       total += size;
-    auto files   = std::min(sizes[0], total / 4);
+    auto rows    = std::clamp(p.filesModel->rowCount(), 1, 3);
+    auto files   = std::min(rows * 56 + 64, total / 3);
     auto compact = std::min(p.wsqRightSplitter->widget(1)->sizeHint().height(), total / 3);
     auto rest    = std::max(100, total - files - compact);
     p.wsqRightSplitter->setSizes(p.wsqFullPropertiesUseTabs ? QList<int>{ files, compact, 0, rest } : QList<int>{ files, compact, rest, 0 });
