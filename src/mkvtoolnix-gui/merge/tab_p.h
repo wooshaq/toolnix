@@ -83,6 +83,8 @@ class TabPrivate {
   QList<QPushButton *> wsqFlagButtons;
   bool wsqFullPropertiesUseTabs{};
   QSet<QString> wsqExtracting;
+  QPushButton *wsqFolderToggle{};
+  QString wsqLastFolderPrefix, wsqLastDestinationDir;
 
   debugging_option_c debugTrackModel{"track_model"};
 

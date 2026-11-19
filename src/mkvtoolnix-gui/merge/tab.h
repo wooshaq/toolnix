@@ -361,6 +361,10 @@ protected:
   virtual void setOutputFileNameMaybe(bool force = false);
 
   QString wsqApplySubtitleMarker(QString baseName);
+  QString wsqDecorateBaseName(QString baseName);
+  QString wsqFolderPrefix() const;
+  bool wsqFolderPrefixEnabled() const;
+  void wsqRedecorateDestination(bool stripOldPrefix);
   virtual QString suggestOutputFileNameExtension() const;
   virtual QString generateUniqueOutputFileName(QString const &baseName, QDir const &outputDir, bool removeUniquenessSuffix = false);
 

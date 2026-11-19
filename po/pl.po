@@ -18831,3 +18831,12 @@ msgstr "✓ kopiuj do wyniku"
 
 msgid "✕ don't copy"
 msgstr "✕ nie kopiuj"
+
+msgid "✓ Folder name in front"
+msgstr "✓ Nazwa folderu na początku"
+
+msgid "Folder name in front"
+msgstr "Nazwa folderu na początku"
+
+msgid "Puts the name of the source file's folder in front of the destination file name: \"Folder Name - Title\". The setting is remembered."
+msgstr "Dodaje nazwę folderu pliku źródłowego na początku nazwy pliku docelowego: „Nazwa Folderu - Tytuł”. Ustawienie jest zapamiętywane."

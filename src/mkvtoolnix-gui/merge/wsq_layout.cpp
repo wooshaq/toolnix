@@ -58,6 +58,7 @@
 #include "mkvtoolnix-gui/merge/tab_p.h"
 #include "mkvtoolnix-gui/forms/merge/tab.h"
 #include "mkvtoolnix-gui/util/file_dialog.h"
+#include "mkvtoolnix-gui/util/file.h"
 #include "mkvtoolnix-gui/util/files_drag_drop_widget.h"
 #include "mkvtoolnix-gui/util/settings.h"
 
@@ -660,6 +661,8 @@ Tab::wsqApplyStyleSheet() {
     "  padding: 0 8px; min-height: 24px; color: %7; }"
     "QWidget#wProperties QLineEdit:focus, QTabWidget#twProperties QLineEdit:focus { border-color: %13; }"
     "QWidget#wProperties QCheckBox, QWidget#wProperties QRadioButton { color: %7; font-weight: normal; }"
+    "QPushButton#wsqFolderToggle { background: %9; border: 1px solid %6; border-radius: 7px; padding: 4px 10px; color: %8; }"
+    "QPushButton#wsqFolderToggle:checked { background: %12; border-color: %13; color: %7; }"
     "QFrame#wsqSourceTile { background: %4; border: 1px dashed %10; border-radius: 10px; }"
     "QToolButton#wsqKeepButton { background: transparent; border: 1px solid %6; border-radius: 6px; padding: 2px 8px; color: %8; }"
     "QToolButton#wsqKeepButton:checked { background: %12; border-color: %13; color: %7; }"
@@ -740,8 +743,16 @@ Tab::setupWsQLayout() {
 
   auto headerLayout = new QHBoxLayout;
   headerLayout->setSpacing(6);
+  p.wsqFolderToggle = new QPushButton{outputCard};
+  p.wsqFolderToggle->setObjectName(u"wsqFolderToggle"_s);
+  p.wsqFolderToggle->setCheckable(true);
+  p.wsqFolderToggle->setCursor(Qt::PointingHandCursor);
+  p.wsqFolderToggle->setChecked(wsqFolderPrefixEnabled());
+
   headerLayout->addWidget(p.wsqOutputTitle);
   headerLayout->addStretch(1);
+  headerLayout->addWidget(p.wsqFolderToggle);
+  headerLayout->addSpacing(6);
   headerLayout->addWidget(p.wsqTitleFromSource);
   headerLayout->addWidget(p.wsqClearTitle);
 
@@ -788,6 +799,22 @@ Tab::setupWsQLayout() {
       p.ui->title->setText(QFileInfo{p.config.m_files.first()->m_fileName}.completeBaseName());
   });
   connect(p.wsqClearTitle, &QPushButton::clicked, p.ui->title, &QLineEdit::clear);
+
+  // folder name as prefix of the destination file name – remembered across sessions
+  connect(p.wsqFolderToggle, &QPushButton::toggled, this, [this](bool on) {
+    Util::Settings::registry()->setValue(u"wsq/prefixFolderName"_s, on);
+    wsqRetranslateUi();
+    wsqRedecorateDestination(true);
+  });
+
+  // a destination file name typed or pasted by hand gets the same treatment: '' ꞉ ？ …, the
+  // folder prefix and the [S]/[Sv] marker
+  connect(p.ui->output, &QLineEdit::editingFinished, this, [this]() { wsqRedecorateDestination(false); });
+  connect(p.ui->output, &QLineEdit::textChanged, this, [this](QString const &text) {
+    auto info = QFileInfo{text.trimmed()};
+    if (text.contains(u'/') || text.contains(u'\\'))
+      p_func()->wsqLastDestinationDir = info.path();
+  });
 
   // ── 2. Input tab: tracks in the middle, source files + properties on the right ──
 
@@ -1279,6 +1306,111 @@ Tab::wsqExtractedSourceAttachment(Track const &attachedFile) {
   return {};
 }
 
+bool
+Tab::wsqFolderPrefixEnabled()
+  const {
+  return Util::Settings::registry()->value(u"wsq/prefixFolderName"_s, false).toBool();
+}
+
+// "TAKARADA MONAMI" → "Takarada Monami" (every word capitalised, rest lower case)
+QString
+Tab::wsqFolderPrefix()
+  const {
+  auto &p = *p_func();
+
+  auto source = p.config.m_firstInputFileName;
+  if (source.isEmpty() && !p.config.m_files.isEmpty())
+    source = p.config.m_files.first()->m_fileName;
+  if (source.isEmpty())
+    return {};
+
+  auto folder = QFileInfo{source}.absoluteDir().dirName().trimmed();
+  if (folder.isEmpty() || folder.endsWith(u':'))
+    return {};
+
+  auto result         = folder.toLower();
+  auto startOfWord    = true;
+  for (auto &ch : result) {
+    if (startOfWord && ch.isLetter())
+      ch = ch.toUpper();
+    startOfWord = ch.isSpace() || (ch == u'-') || (ch == u'_') || (ch == u'.') || (ch == u'(') || (ch == u'[');
+  }
+
+  return Util::replaceInvalidFileNameCharacters(result);
+}
+
+QString
+Tab::wsqDecorateBaseName(QString baseName) {
+  baseName = Util::replaceInvalidFileNameCharacters(baseName).trimmed();
+
+  if (wsqFolderPrefixEnabled()) {
+    auto prefix = wsqFolderPrefix();
+    if (   !prefix.isEmpty()
+        && (baseName.compare(prefix, Qt::CaseInsensitive) != 0)
+        && !baseName.startsWith(prefix + u" - "_s, Qt::CaseInsensitive))
+      baseName = baseName.isEmpty() ? prefix : prefix + u" - "_s + baseName;
+  }
+
+  return wsqApplySubtitleMarker(baseName);
+}
+
+// re-applies the WsQ naming rules to the destination file name currently in the field
+void
+Tab::wsqRedecorateDestination(bool stripOldPrefix) {
+  auto &p = *p_func();
+
+  auto current = p.ui->output->text().trimmed();
+  if (current.isEmpty())
+    return;
+
+  auto info      = QFileInfo{current};
+  auto dir       = current.contains(u'/') || current.contains(u'\\') ? QDir::toNativeSeparators(info.path()) : QString{};
+
+  // only a file name typed/pasted: keep the folder the destination was in
+  if (dir.isEmpty()) {
+    auto previous = !p.wsqLastDestinationDir.isEmpty() ? p.wsqLastDestinationDir
+                  : !p.config.m_destinationAuto.isEmpty() ? QFileInfo{p.config.m_destinationAuto}.path()
+                  : !p.config.m_firstInputFileName.isEmpty() ? QFileInfo{p.config.m_firstInputFileName}.path()
+                  : QString{};
+    dir = QDir::toNativeSeparators(previous);
+  }
+  auto fileName  = info.fileName();
+  auto extension = QString{};
+
+  static auto const s_extensions = QStringList{ u"mkv"_s, u"mka"_s, u"mks"_s, u"mk3d"_s, u"webm"_s };
+  auto suffix = info.suffix().toLower();
+  if (s_extensions.contains(suffix)) {
+    extension = u"."_s + info.suffix();
+    fileName.chop(extension.size());
+  }
+
+  auto base = fileName;
+
+  if (stripOldPrefix) {
+    for (auto const &prefix : QStringList{ wsqFolderPrefix(), p.wsqLastFolderPrefix })
+      if (!prefix.isEmpty() && base.startsWith(prefix + u" - "_s, Qt::CaseInsensitive))
+        base = base.mid(prefix.size() + 3);
+  }
+
+  auto decorated = wsqDecorateBaseName(base);
+  p.wsqLastFolderPrefix = wsqFolderPrefix();
+
+  if (extension.isEmpty())
+    extension = u"."_s + suggestOutputFileNameExtension();
+
+  auto result = dir.isEmpty() ? decorated + extension : QDir::toNativeSeparators(dir + u"/"_s + decorated + extension);
+  if (result == current)
+    return;
+
+  auto wasAuto = QDir::toNativeSeparators(current) == QDir::toNativeSeparators(p.config.m_destinationAuto);
+
+  p.ui->output->setText(result);
+  setDestination(result);
+
+  if (wasAuto)
+    p.config.m_destinationAuto = result;
+}
+
 void
 Tab::wsqRetranslateUi() {
   auto &p = *p_func();
@@ -1288,6 +1420,8 @@ Tab::wsqRetranslateUi() {
 
   p.wsqOutputTitle->setText(QY("DESTINATION FILE"));
   p.wsqTitleFromSource->setText(QY("Title = source name"));
+  p.wsqFolderToggle->setText(p.wsqFolderToggle->isChecked() ? QY("✓ Folder name in front") : QY("Folder name in front"));
+  p.wsqFolderToggle->setToolTip(QY("Puts the name of the source file's folder in front of the destination file name: \"Folder Name - Title\". The setting is remembered."));
   p.wsqTitleFromSource->setToolTip(QY("Uses the name of the first source file (without extension) as the file title."));
   p.wsqClearTitle->setText(QY("Clear"));
   p.wsqTitleLabel->setText(QY("File title"));

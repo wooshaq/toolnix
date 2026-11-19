@@ -2007,7 +2007,7 @@ Tab::setOutputFileNameMaybe(bool force) {
   auto baseName                = settings.m_mergeSetDestinationFromTitle     && !cleanedTitle.isEmpty()            ? cleanedTitle
                                : settings.m_mergeSetDestinationFromDirectory && !firstInputFileDirectory.isEmpty() ? firstInputFileDirectory
                                :                                                                                     firstInputFileInfo.completeBaseName();
-  baseName                     = wsqApplySubtitleMarker(baseName);
+  baseName                     = wsqDecorateBaseName(baseName);
   p.config.m_destinationAuto   = generateUniqueOutputFileName(baseName, outputDir);
 
   p.ui->output->setText(p.config.m_destinationAuto);
