@@ -18864,3 +18864,23 @@ msgstr "mkvpropedit zakończył się błędem."
 
 msgid "mkvpropedit could not be started."
 msgstr "Nie udało się uruchomić mkvpropedit."
+
+#: src/mkvtoolnix-gui/merge/wsq_layout.cpp
+msgid "File title (metadata)"
+msgstr "Tytuł pliku (metadane)"
+
+#: src/mkvtoolnix-gui/merge/wsq_layout.cpp
+msgid "File name (shorter title)"
+msgstr "Nazwa pliku (krótszy tytuł)"
+
+#: src/mkvtoolnix-gui/merge/wsq_layout.cpp
+msgid "Paste a shorter title for the file name…"
+msgstr "Wklej krótszy tytuł do nazwy pliku…"
+
+#: src/mkvtoolnix-gui/merge/wsq_layout.cpp
+msgid "Back to one field – the file is named after the title again."
+msgstr "Z powrotem jedno pole – plik znów dostaje nazwę z tytułu."
+
+#: src/mkvtoolnix-gui/merge/wsq_layout.cpp
+msgid "Splits the field: the full title goes into the metadata, a shorter title on the right names the file (with '' ꞉ ？, the folder name and [S]/[Sv])."
+msgstr "Dzieli pole: pełny tytuł idzie do metadanych, krótszy tytuł po prawej nazywa plik (z '' ꞉ ？, nazwą folderu i [S]/[Sv])."

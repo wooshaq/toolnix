@@ -666,6 +666,8 @@ Tab::wsqApplyStyleSheet() {
     "QPushButton#wsqPillButton:hover { border-color: %13; color: %7; }"
     "QPushButton#wsqPillButton:disabled { color: %2; border-color: %2; }"
     "QPushButton#wsqFolderToggle { background: %9; border: 1px solid %6; border-radius: 7px; padding: 4px 10px; color: %8; }"
+    "QPushButton#wsqSplitTitle { font-size: 15px; font-weight: 600; padding: 0; min-height: 30px; }"
+    "QPushButton#wsqSplitTitle:checked { background: %12; border-color: %13; color: %7; }"
     "QPushButton#wsqFolderToggle:checked { background: %12; border-color: %13; color: %7; }"
     "QFrame#wsqSourceTile { background: %4; border: 1px dashed %10; border-radius: 10px; }"
     "QToolButton#wsqKeepButton { background: transparent; border: 1px solid %6; border-radius: 6px; padding: 2px 8px; color: %8; }"
@@ -788,9 +790,37 @@ Tab::setupWsQLayout() {
   p.ui->browseOutput->show();
   p.ui->outputRecentlyUsed->show();
 
+  // title row – "+" splits it: full title (metadata) on the left, a shorter name for the file on the right
+  p.wsqShortNameLabel = new QLabel{outputCard};
+  p.wsqShortNameLabel->setObjectName(u"wsqFieldLabel"_s);
+  p.wsqShortName = new QLineEdit{outputCard};
+  p.wsqShortName->setObjectName(u"wsqShortName"_s);
+  p.wsqShortName->setClearButtonEnabled(true);
+  p.wsqShortNameLabel->setBuddy(p.wsqShortName);
+  p.wsqSplitTitle = new QPushButton{outputCard};
+  p.wsqSplitTitle->setObjectName(u"wsqSplitTitle"_s);
+  p.wsqSplitTitle->setCheckable(true);
+  p.wsqSplitTitle->setCursor(Qt::PointingHandCursor);
+  p.wsqSplitTitle->setFixedWidth(34);
+
+  auto titleLabelsLayout = new QHBoxLayout;
+  titleLabelsLayout->setSpacing(6);
+  titleLabelsLayout->addWidget(p.wsqTitleLabel,     3);
+  titleLabelsLayout->addWidget(p.wsqShortNameLabel, 2);
+  titleLabelsLayout->addSpacing(40);
+
+  auto titleFieldsLayout = new QHBoxLayout;
+  titleFieldsLayout->setSpacing(6);
+  titleFieldsLayout->addWidget(p.ui->title,      3);
+  titleFieldsLayout->addWidget(p.wsqShortName,   2);
+  titleFieldsLayout->addWidget(p.wsqSplitTitle);
+
+  p.wsqShortNameLabel->hide();
+  p.wsqShortName->hide();
+
   outputLayout->addLayout(headerLayout,         0, 0);
-  outputLayout->addWidget(p.wsqTitleLabel,       1, 0);
-  outputLayout->addWidget(p.ui->title,           2, 0);
+  outputLayout->addLayout(titleLabelsLayout,     1, 0);
+  outputLayout->addLayout(titleFieldsLayout,     2, 0);
   outputLayout->addItem(new QSpacerItem{0, 4},   3, 0);
   outputLayout->addWidget(p.wsqDestinationLabel, 4, 0);
   outputLayout->addLayout(destinationLayout,     5, 0);
@@ -803,6 +833,8 @@ Tab::setupWsQLayout() {
       p.ui->title->setText(QFileInfo{p.config.m_files.first()->m_fileName}.completeBaseName());
   });
   connect(p.wsqClearTitle, &QPushButton::clicked, p.ui->title, &QLineEdit::clear);
+  connect(p.wsqSplitTitle, &QPushButton::toggled, this, [this](bool on) { wsqSetSplitTitle(on); });
+  connect(p.wsqShortName,  &QLineEdit::textChanged, this, [this]() { wsqApplyShortFileName(); });
 
   // folder name as prefix of the destination file name – remembered across sessions
   connect(p.wsqFolderToggle, &QPushButton::toggled, this, [this](bool on) {
@@ -1424,6 +1456,75 @@ Tab::wsqRedecorateDestination(bool stripOldPrefix) {
     p.config.m_destinationAuto = result;
 }
 
+// "+" next to the title: a second, shorter title that only names the file
+void
+Tab::wsqSetSplitTitle(bool on) {
+  auto &p = *p_func();
+
+  p.wsqShortName->setVisible(on);
+  p.wsqShortNameLabel->setVisible(on);
+  wsqRetranslateUi();
+
+  if (on) {
+    p.wsqShortName->setFocus();
+    if (!p.wsqShortName->text().isEmpty())
+      wsqApplyShortFileName();
+    return;
+  }
+
+  // back to one field: the file is named after the title again
+  QSignalBlocker blocker{p.wsqShortName};
+  p.wsqShortName->clear();
+  wsqApplyShortFileName();
+}
+
+QString
+Tab::wsqShortFileName()
+  const {
+  auto &p = *p_func();
+
+  if (!p.wsqShortName || !p.wsqSplitTitle || !p.wsqSplitTitle->isChecked())
+    return {};
+
+  return p.wsqShortName->text().trimmed();
+}
+
+// destination = same folder + decorated short name (or the title when the short name is empty) + extension
+void
+Tab::wsqApplyShortFileName() {
+  auto &p = *p_func();
+
+  auto base = wsqShortFileName();
+  if (base.isEmpty())
+    base = p.config.m_title.trimmed();
+  if (base.isEmpty() && !p.config.m_firstInputFileName.isEmpty())
+    base = QFileInfo{p.config.m_firstInputFileName}.completeBaseName();
+  if (base.isEmpty())
+    return;
+
+  auto current = p.ui->output->text().trimmed();
+  auto dir     = !current.isEmpty() && (current.contains(u'/') || current.contains(u'\\')) ? QFileInfo{current}.path()
+               : !p.wsqLastDestinationDir.isEmpty()                                       ? p.wsqLastDestinationDir
+               : !p.config.m_firstInputFileName.isEmpty()                                 ? QFileInfo{p.config.m_firstInputFileName}.path()
+               :                                                                            QString{};
+  if (dir.isEmpty())
+    return;
+
+  static auto const s_extensions = QStringList{ u"mkv"_s, u"mka"_s, u"mks"_s, u"mk3d"_s, u"webm"_s };
+  auto suffix    = QFileInfo{current}.suffix();
+  auto extension = s_extensions.contains(suffix.toLower()) ? u"."_s + suffix : u"."_s + suggestOutputFileNameExtension();
+
+  auto result = QDir::toNativeSeparators(dir + u"/"_s + wsqDecorateBaseName(base) + extension);
+  p.wsqLastFolderPrefix = wsqFolderPrefix();
+
+  if (result == QDir::toNativeSeparators(current))
+    return;
+
+  p.config.m_destinationAuto = result;
+  p.ui->output->setText(result);
+  setDestination(result);
+}
+
 // the one Matroska source file whose title can be changed in place, or an empty string
 QString
 Tab::wsqTitleOnlyTarget()
@@ -1520,7 +1621,13 @@ Tab::wsqRetranslateUi() {
   p.wsqFolderToggle->setToolTip(QY("Puts the name of the source file's folder in front of the destination file name: \"Folder Name - Title\". The setting is remembered."));
   p.wsqTitleFromSource->setToolTip(QY("Uses the name of the first source file (without extension) as the file title."));
   p.wsqClearTitle->setText(QY("Clear"));
-  p.wsqTitleLabel->setText(QY("File title"));
+  p.wsqTitleLabel->setText(p.wsqSplitTitle && p.wsqSplitTitle->isChecked() ? QY("File title (metadata)") : QY("File title"));
+  p.wsqShortNameLabel->setText(QY("File name (shorter title)"));
+  p.wsqShortName->setPlaceholderText(QY("Paste a shorter title for the file name…"));
+  p.wsqSplitTitle->setText(p.wsqSplitTitle->isChecked() ? u"×"_s : u"+"_s);
+  p.wsqSplitTitle->setToolTip(p.wsqSplitTitle->isChecked()
+                              ? QY("Back to one field – the file is named after the title again.")
+                              : QY("Splits the field: the full title goes into the metadata, a shorter title on the right names the file (with '' ꞉ ？, the folder name and [S]/[Sv])."));
   p.wsqDestinationLabel->setText(QY("Destination file"));
   p.wsqFolderLabel->setText(QY("Folder:"));
   p.wsqChangeFolder->setText(QY("Change folder…"));

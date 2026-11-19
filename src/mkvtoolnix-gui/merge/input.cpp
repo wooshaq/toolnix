@@ -2001,7 +2001,8 @@ Tab::setOutputFileNameMaybe(bool force) {
   else
     Q_ASSERT_X(false, "setOutputFileNameMaybe", "Untested destination file name policy");
 
-  auto cleanedTitle            = Util::replaceInvalidFileNameCharacters(p.config.m_title);
+  auto shortName               = wsqShortFileName();   // WsQ: a separate shorter title names the file
+  auto cleanedTitle            = Util::replaceInvalidFileNameCharacters(!shortName.isEmpty() ? shortName : p.config.m_title);
   auto firstInputFileInfo      = QFileInfo{ p.config.m_firstInputFileName };
   auto firstInputFileDirectory = firstInputFileInfo.dir().dirName();
   auto baseName                = settings.m_mergeSetDestinationFromTitle     && !cleanedTitle.isEmpty()            ? cleanedTitle

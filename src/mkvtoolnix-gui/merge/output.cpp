@@ -392,7 +392,15 @@ Tab::setDestination(QString const &newValue) {
     return;
 #endif
 
-  p.config.m_destination = QDir::toNativeSeparators(Util::removeInvalidPathCharacters(newValue));
+  // WsQ: in the file name part, " ? : < > | * become look-alikes ('' ？ ꞉ …) instead of vanishing
+  auto wsqValue = newValue;
+  if (p.wsqLayout) {
+    auto lastSep = std::max(wsqValue.lastIndexOf(u'\\'), wsqValue.lastIndexOf(u'/'));
+    if (lastSep >= 0)
+      wsqValue = wsqValue.left(lastSep + 1) + Util::replaceInvalidFileNameCharacters(wsqValue.mid(lastSep + 1));
+  }
+
+  p.config.m_destination = QDir::toNativeSeparators(Util::removeInvalidPathCharacters(wsqValue));
   if (!p.config.m_destination.isEmpty()) {
     auto &settings           = Util::Settings::get();
     settings.m_lastOutputDir = QFileInfo{ newValue }.absoluteDir();
@@ -405,8 +413,7 @@ Tab::setDestination(QString const &newValue) {
   if (p.config.m_destination == newValue)
     return;
 
-  auto numRemovedChars = newValue.size()                - std::min<int>(p.config.m_destination.size(), newValue.size());
-  auto newPosition     = p.ui->output->cursorPosition() - std::min<int>(numRemovedChars, p.ui->output->cursorPosition());
+  auto newPosition     = std::clamp<int>(p.ui->output->cursorPosition() + p.config.m_destination.size() - newValue.size(), 0, p.config.m_destination.size());
 
   p.ui->output->setText(p.config.m_destination);
   p.ui->output->setCursorPosition(newPosition);

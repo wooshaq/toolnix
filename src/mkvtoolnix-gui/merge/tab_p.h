@@ -86,6 +86,9 @@ class TabPrivate {
   QPushButton *wsqFolderToggle{}, *wsqSaveTitle{};
   bool wsqMuxInfoLocked{};
   QString wsqLastFolderPrefix, wsqLastDestinationDir;
+  QLineEdit *wsqShortName{};          // WsQ: optional shorter title used only for the destination file name
+  QLabel *wsqShortNameLabel{};
+  QPushButton *wsqSplitTitle{};
 
   debugging_option_c debugTrackModel{"track_model"};
 

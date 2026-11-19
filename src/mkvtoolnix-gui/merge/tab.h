@@ -367,6 +367,9 @@ protected:
   void wsqRedecorateDestination(bool stripOldPrefix);
   QString wsqTitleOnlyTarget() const;
   void wsqSaveTitleOnly();
+  void wsqSetSplitTitle(bool on);
+  QString wsqShortFileName() const;
+  void wsqApplyShortFileName();
   virtual QString suggestOutputFileNameExtension() const;
   virtual QString generateUniqueOutputFileName(QString const &baseName, QDir const &outputDir, bool removeUniquenessSuffix = false);
 
