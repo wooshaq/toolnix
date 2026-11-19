@@ -98,19 +98,10 @@ FancyTabBar::~FancyTabBar() {
 }
 
 QSize
-FancyTabBar::tabSizeHint(bool minimum)
+FancyTabBar::tabSizeHint(bool)
   const {
-  QFont boldFont{font()};
-  boldFont.setPointSizeF(StyleHelper::sidebarFontSize());
-  boldFont.setBold(true);
-  QFontMetrics fm{boldFont};
-  int spacing       = 8;
-  int width         = 60 + spacing + 2;
-  int maxLabelwidth = 0;
-  for (int tab=0 ; tab<count() ;++tab)
-    maxLabelwidth = std::max(maxLabelwidth, Util::horizontalAdvance(fm, tabText(tab)));
-  int iconHeight = minimum ? 0 : 32;
-  return QSize(qMax(width, maxLabelwidth + 4), iconHeight + spacing + fm.height());
+  // WsQ: icon-only rail (labels are shown as tooltips)
+  return QSize{56, 52};
 }
 
 void
@@ -156,6 +147,10 @@ FancyTabBar::event(QEvent *event) {
   if (event->type() == QEvent::ToolTip) {
     if (validIndex(m_hoverIndex)) {
       QString tt = tabToolTip(m_hoverIndex);
+      if (tt.isEmpty())                     // WsQ: the label moved into the tooltip
+        tt = tabText(m_hoverIndex);
+      else
+        tt = QString{"<b>%1</b><br>%2"}.arg(tabText(m_hoverIndex).toHtmlEscaped(), tt.toHtmlEscaped());
       if (!tt.isEmpty()) {
         QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), tt, this);
         return true;
@@ -246,56 +241,41 @@ FancyTabBar::paintTab(QPainter *painter,
     qWarning("invalid index");
     return;
   }
+
+  // WsQ: icon-only rail in the style of the other WsQ apps – a rounded, tinted square behind the
+  // selected tool with a blue accent bar on the left, a faint square on hover, no labels.
   painter->save();
+  painter->setRenderHint(QPainter::Antialiasing);
 
-  QRect rect = tabRect(tabIndex);
-  bool selected = (tabIndex == m_currentIndex);
-  bool enabled = isTabEnabled(tabIndex);
+  auto const rect     = tabRect(tabIndex);
+  auto const selected = tabIndex == m_currentIndex;
+  auto const enabled  = isTabEnabled(tabIndex);
+  auto const square   = QRectF{rect}.adjusted(8, 5, -8, -5);
+  auto const accent   = QColor{0x4c, 0x8d, 0xff};
 
-  if (selected)
-    painter->fillRect(rect.adjusted(0, 0, 0, -1), QColor(255, 255, 255, 240));
+  if (selected) {
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(QColor{0x4c, 0x8d, 0xff, 60});
+    painter->drawRoundedRect(square, 9, 9);
+    painter->setBrush(accent);
+    painter->drawRoundedRect(QRectF{rect.left() + 1.0, square.top() + 10, 3, square.height() - 20}, 1.5, 1.5);
 
-  QString tabText(this->tabText(tabIndex));
-  QRect tabTextRect(tabRect(tabIndex));
-  QRect tabIconRect(tabTextRect);
-  tabTextRect.translate(0, -2);
-  QFont boldFont(painter->font());
-  boldFont.setPointSizeF(StyleHelper::sidebarFontSize());
-  boldFont.setBold(true);
-  painter->setFont(boldFont);
-  painter->setPen(selected ? QColor(255, 255, 255, 160) : QColor(0, 0, 0, 110));
-  int textFlags = Qt::AlignCenter | Qt::AlignBottom | Qt::TextWordWrap;
-  if (enabled) {
-    painter->drawText(tabTextRect, textFlags, tabText);
-    painter->setPen(selected ? QColor(60, 60, 60) : StyleHelper::panelTextColor());
-  } else {
-    painter->setPen(selected ? StyleHelper::panelTextColor() : QColor(255, 255, 255, 120));
+  } else if (enabled) {
+    auto fader = int(m_tabs[tabIndex]->fader());
+    if (fader > 0) {
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(QColor{255, 255, 255, std::min(fader, 40)});
+      painter->drawRoundedRect(square, 9, 9);
+    }
   }
-#ifndef Q_WS_MAC
-  if (!selected && enabled) {
-    painter->save();
-    int fader = int(m_tabs[tabIndex]->fader());
-    QLinearGradient grad(rect.topLeft(), rect.topRight());
-    grad.setColorAt(0, Qt::transparent);
-    grad.setColorAt(0.5, QColor(255, 255, 255, fader));
-    grad.setColorAt(1, Qt::transparent);
-    painter->fillRect(rect, grad);
-    painter->setPen(QPen(grad, 1.0));
-    painter->drawLine(rect.topLeft(), rect.topRight());
-    painter->drawLine(rect.bottomLeft(), rect.bottomRight());
-    painter->restore();
-  }
-#endif
 
   if (!enabled)
-    painter->setOpacity(0.7);
+    painter->setOpacity(0.5);
 
-  int textHeight = painter->fontMetrics().boundingRect(QRect(0, 0, width(), height()), Qt::TextWordWrap, tabText).height();
-  tabIconRect.adjust(0, 4, 0, -textHeight);
-  StyleHelper::drawIconWithShadow(tabIcon(tabIndex), tabIconRect, painter, enabled ? QIcon::Normal : QIcon::Disabled);
+  auto const iconSize = 26;
+  auto const iconRect = QRect{rect.center().x() - iconSize / 2 + 1, rect.center().y() - iconSize / 2 + 1, iconSize, iconSize};
+  tabIcon(tabIndex).paint(painter, iconRect, Qt::AlignCenter, enabled ? QIcon::Normal : QIcon::Disabled);
 
-  painter->translate(0, -1);
-  painter->drawText(tabTextRect, textFlags, tabText);
   painter->restore();
 }
 
