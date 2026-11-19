@@ -18,6 +18,7 @@ class QHBoxLayout;
 class QLabel;
 class QMenu;
 class QPushButton;
+class QSplitter;
 class QTimer;
 class QToolButton;
 
@@ -75,6 +76,11 @@ class TabPrivate {
   QTimer *wsqShelfTimer{};
   QFileSystemWatcher *wsqWatcher{};
   QHash<QString, QPixmap> wsqThumbCache;
+  QSplitter *wsqRightSplitter{};
+  QLabel *wsqTrackTitle{}, *wsqTrackSelected{}, *wsqLblName{}, *wsqLblLanguage{}, *wsqLblDelay{}, *wsqLblCompression{}, *wsqLblFlags{};
+  QPushButton *wsqMoreButton{};
+  QList<QPushButton *> wsqFlagButtons;
+  bool wsqFullPropertiesUseTabs{};
 
   debugging_option_c debugTrackModel{"track_model"};
 

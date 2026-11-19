@@ -272,6 +272,8 @@ public Q_SLOTS:
 protected:
   // WsQ: modern layout – wsq_layout.cpp
   void setupWsQLayout();
+  void wsqSetupInputCards();
+  void wsqSyncTrackCard();
   void wsqRetranslateUi();
   void wsqApplyStyleSheet();
   void wsqScheduleShelfRefresh();

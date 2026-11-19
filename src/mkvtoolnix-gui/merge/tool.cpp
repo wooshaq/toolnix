@@ -1,5 +1,7 @@
 #include "common/common_pch.h"
 
+#include <QApplication>
+
 #include <QClipboard>
 #include <QDir>
 #include <QDirIterator>
@@ -175,6 +177,15 @@ Tool::setupUi() {
 
   // WsQ: no "<No destination file>" tab header while there is only one set of settings
   p.ui->merges->setTabBarAutoHide(true);
+  p.ui->merges->setDocumentMode(true);
+
+  // WsQ: same dark background as the multiplexer tab around it (no grey frame)
+  if (QApplication::palette().color(QPalette::Window).lightness() < 128) {
+    auto pal = QApplication::palette();
+    pal.setColor(QPalette::Window, QColor{0x11, 0x13, 0x18});
+    setPalette(pal);
+    setAutoFillBackground(true);
+  }
 
   showMergeWidget();
 

@@ -18774,3 +18774,48 @@ msgstr "%1 z %2 ścieżek · załączniki: %3"
 
 msgid "yesterday"
 msgstr "wczoraj"
+
+msgid "Default (flag)"
+msgstr "Domyślna"
+
+msgid "Forced (flag)"
+msgstr "Wymuszona"
+
+msgid "Original (flag)"
+msgstr "Oryginał"
+
+msgid "Commentary (flag)"
+msgstr "Komentarz"
+
+msgid "Compression"
+msgstr "Kompresja"
+
+msgid "%1 tracks"
+msgstr "ścieżki: %1"
+
+msgid "%1 entries"
+msgstr "wpisy: %1"
+
+msgid "Delay (ms)"
+msgstr "Opóźnienie (ms)"
+
+msgid "TRACK"
+msgstr "ŚCIEŻKA"
+
+msgid "TRACKS, CHAPTERS AND TAGS"
+msgstr "ŚCIEŻKI, ROZDZIAŁY I TAGI"
+
+msgid "SOURCE FILES"
+msgstr "PLIKI ŹRÓDŁOWE"
+
+msgid "no track selected"
+msgstr "nie zaznaczono ścieżki"
+
+msgid "%1 tracks selected"
+msgstr "zaznaczone ścieżki: %1"
+
+msgid "Less ▴"
+msgstr "Mniej ▴"
+
+msgid "More: accessibility, timestamps, FPS ▾"
+msgstr "Więcej: dostępność, znaczniki czasu, FPS ▾"

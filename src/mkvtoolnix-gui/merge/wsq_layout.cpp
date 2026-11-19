@@ -6,7 +6,17 @@
 //   ├ tabs: [ tracks │ source files + track properties ] / output / … ┤
 //   └ attachments shelf (thumbnails, folder, "+", "+ newest") │ mux ─┘
 
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QButtonGroup>
+#include <QComboBox>
 #include <QDateTime>
+#include <QHeaderView>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QRegularExpression>
+#include <QStyledItemDelegate>
+#include <QTreeView>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -34,6 +44,10 @@
 #include "mkvtoolnix-gui/main_window/main_window.h"
 #include "mkvtoolnix-gui/merge/attachment_model.h"
 #include "mkvtoolnix-gui/merge/source_file.h"
+#include "mkvtoolnix-gui/merge/source_file_model.h"
+#include "mkvtoolnix-gui/merge/track_model.h"
+#include "mkvtoolnix-gui/util/basic_tree_view.h"
+#include "mkvtoolnix-gui/util/language_display_widget.h"
 #include "mkvtoolnix-gui/merge/track.h"
 #include "mkvtoolnix-gui/merge/tab.h"
 #include "mkvtoolnix-gui/merge/tab_p.h"
@@ -57,8 +71,8 @@ settingsKeyAttachmentsFolder() {
 }
 
 bool
-isDarkPalette(QWidget const &widget) {
-  return widget.palette().color(QPalette::Window).lightness() < 128;
+isDarkPalette(QWidget const &) {
+  return QApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 
 QString
@@ -103,6 +117,326 @@ placeholderThumbnail(QString const &text,
   painter.drawText(QRectF{QPointF{0, 0}, QSizeF{size}}, Qt::AlignCenter, text);
 
   return pixmap;
+}
+
+
+// ── row painters for the track and source file lists (card rows like the "C2" mockup) ──────
+
+QColor
+typeColor(TrackType type) {
+  switch (type) {
+    case TrackType::Video:     return QColor{u"#6ea8ff"_s};
+    case TrackType::Audio:     return QColor{u"#5ccb98"_s};
+    case TrackType::Subtitles: return QColor{u"#d79bff"_s};
+    default:                   return QColor{u"#c3c9d4"_s};
+  }
+}
+
+struct RowColors {
+  QColor row, rowSelected, border, text, muted, chip, chipText, badge, badgeText, accent, toggleOff;
+};
+
+RowColors
+rowColors(QWidget const &widget) {
+  if (isDarkPalette(widget))
+    return { QColor{u"#1b1e26"_s}, QColor{u"#1b2a45"_s}, QColor{u"#4c8dff"_s}, QColor{u"#e3e7ee"_s}, QColor{u"#9aa3b2"_s},
+             QColor{u"#222734"_s}, QColor{u"#d3d8e0"_s}, QColor{u"#1b2a45"_s}, QColor{u"#9cc0ff"_s}, QColor{u"#4c8dff"_s}, QColor{u"#323849"_s} };
+
+  return { QColor{u"#ffffff"_s}, QColor{u"#e3edff"_s}, QColor{u"#4c8dff"_s}, QColor{u"#1d2230"_s}, QColor{u"#5d6575"_s},
+           QColor{u"#e8ecf3"_s}, QColor{u"#2a3040"_s}, QColor{u"#d6e5ff"_s}, QColor{u"#2a5bb8"_s}, QColor{u"#4c8dff"_s}, QColor{u"#c4cbd8"_s} };
+}
+
+QString
+trackDetail(Track const &track) {
+  auto prop = [&track](char const *key) { return track.m_properties.value(Q(key)).toString(); };
+
+  if (track.isVideo()) {
+    auto dims = prop("pixel_dimensions");
+    auto dur  = track.m_properties.value(u"default_duration"_s).toLongLong();
+    auto fps  = dur > 0 ? QString::number(1000000000.0 / dur, 'f', 3).replace(u'.', u',') + u" fps"_s : QString{};
+    if (fps.endsWith(u",000 fps"_s))
+      fps.replace(u",000 fps"_s, u" fps"_s);
+    return QStringList{dims.replace(u'x', u'×'), fps}.filter(QRegularExpression{u"."_s}).join(u" · "_s);
+  }
+
+  if (track.isAudio()) {
+    auto channels = prop("audio_channels");
+    auto freq     = track.m_properties.value(u"audio_sampling_frequency"_s).toUInt();
+    auto chText   = channels == u"2"_s ? u"2.0"_s : channels == u"6"_s ? u"5.1"_s : channels == u"8"_s ? u"7.1"_s : channels == u"1"_s ? u"mono"_s : channels;
+    auto fText    = freq ? QString::number(freq / 1000.0, 'g', 3).replace(u'.', u',') + u" kHz"_s : QString{};
+    return QStringList{chText, fText}.filter(QRegularExpression{u"."_s}).join(u" · "_s);
+  }
+
+  if (track.isSubtitles())
+    return prop("text_subtitles") == u"true"_s || prop("encoding").size() ? (prop("encoding").isEmpty() ? u"tekst"_s : prop("encoding")) : QString{};
+
+  if (track.isChapters()) {
+    auto entries = prop("num_entries");
+    return entries.isEmpty() ? QString{} : QY("%1 entries").arg(entries);
+  }
+
+  return {};
+}
+
+class TrackRowDelegate : public QStyledItemDelegate {
+public:
+  TrackModel *m_model;
+  QWidget *m_view;
+
+  TrackRowDelegate(TrackModel *model, QWidget *view) : QStyledItemDelegate{view}, m_model{model}, m_view{view} {}
+
+  QSize sizeHint(QStyleOptionViewItem const &, QModelIndex const &) const override { return {200, 54}; }
+
+  static QRect toggleRect(QRect const &r) { return { r.right() - 12 - 36, r.center().y() - 10, 36, 20 }; }
+
+  void
+  paint(QPainter *painter, QStyleOptionViewItem const &option, QModelIndex const &index) const override {
+    if (index.column() != 0)
+      return;
+    auto track = m_model->fromIndex(index.sibling(index.row(), 0));
+    if (!track) {
+      QStyledItemDelegate::paint(painter, option, index);
+      return;
+    }
+
+    auto c        = rowColors(*m_view);
+    auto selected = option.state & QStyle::State_Selected;
+    auto on       = index.sibling(index.row(), 0).data(Qt::CheckStateRole).toInt() == Qt::Checked;
+    auto r        = QRectF{option.rect}.adjusted(2, 3, -2, -3);
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setOpacity(on ? 1.0 : 0.55);
+
+    painter->setPen(selected ? QPen{c.border, 1} : Qt::NoPen);
+    painter->setBrush(selected ? c.rowSelected : c.row);
+    painter->drawRoundedRect(r, 10, 10);
+
+    // type bar
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(typeColor(track->m_type));
+    painter->drawRoundedRect(QRectF{r.left() + 12, r.center().y() - 15, 4, 30}, 2, 2);
+
+    auto font     = option.font;
+    auto bold     = font;
+    bold.setBold(true);
+    auto small    = font;
+    small.setPointSizeF(font.pointSizeF() * 0.9);
+
+    // right side: toggle, badges, name, language chip
+    auto right = r.right() - 12;
+
+    auto tRect = QRectF{toggleRect(option.rect)};
+    painter->setBrush(on ? c.accent : c.toggleOff);
+    painter->drawRoundedRect(tRect, 10, 10);
+    painter->setBrush(Qt::white);
+    painter->drawEllipse(QRectF{on ? tRect.right() - 18 : tRect.left() + 2, tRect.top() + 2, 16, 16});
+    right = tRect.left() - 14;
+
+    QStringList badges;
+    if (!track->isChapters() && !track->isGlobalTags() && !track->isTags() && !track->isAttachment()) {
+      if (track->m_defaultTrackFlag)        badges << u"DOM"_s;
+      if (track->m_forcedTrackFlag == 1)    badges << u"WYM"_s;
+      if (track->m_originalFlag)            badges << u"ORG"_s;
+      if (track->m_commentaryFlag)          badges << u"KOM"_s;
+    }
+
+    auto badgeFont = small;
+    badgeFont.setBold(true);
+    painter->setFont(badgeFont);
+    auto bx = right - 112;
+    for (auto const &badge : badges) {
+      auto w = painter->fontMetrics().horizontalAdvance(badge) + 12;
+      if (bx + w > right)
+        break;
+      auto br = QRectF{double(bx), r.center().y() - 10, double(w), 20};
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(c.badge);
+      painter->drawRoundedRect(br, 5, 5);
+      painter->setPen(c.badgeText);
+      painter->drawText(br, Qt::AlignCenter, badge);
+      bx += w + 4;
+    }
+    right -= 112 + 12;
+
+    // track name
+    painter->setFont(font);
+    auto nameW  = 150;
+    auto name   = track->m_name.isEmpty() ? u"—"_s : track->m_name;
+    painter->setPen(c.muted.lighter(125));
+    painter->drawText(QRectF{right - nameW, r.top(), double(nameW), r.height()}, Qt::AlignVCenter | Qt::AlignLeft, painter->fontMetrics().elidedText(name, Qt::ElideRight, nameW));
+    right -= nameW + 12;
+
+    // language chip
+    auto lang = track->m_language.is_valid() ? Q(track->m_language.format()) : u"—"_s;
+    painter->setFont(small);
+    auto lw   = std::max(40, painter->fontMetrics().horizontalAdvance(lang) + 18);
+    auto lr   = QRectF{right - lw, r.center().y() - 11, double(lw), 22};
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(c.chip);
+    painter->drawRoundedRect(lr, 11, 11);
+    painter->setPen(c.chipText);
+    painter->drawText(lr, Qt::AlignCenter, lang);
+    right = lr.left() - 14;
+
+    // codec + detail / source
+    auto left   = r.left() + 28;
+    auto textW  = std::max(40.0, right - left);
+    auto codec  = index.sibling(index.row(), TrackModel::CodecColumn).data().toString();
+    auto type   = index.sibling(index.row(), TrackModel::TypeColumn).data().toString();
+    auto detail = trackDetail(*track);
+    auto src    = QFileInfo{track->m_file ? track->m_file->m_fileName : QString{}}.fileName();
+    auto line2  = src.isEmpty()       ? type
+                : track->m_id < 0     ? u"%1 · %2"_s.arg(type, src)
+                :                       u"%1 · %2 · ID %3"_s.arg(type, src).arg(track->m_id);
+
+    painter->setFont(bold);
+    painter->setPen(c.text);
+    auto codecText = painter->fontMetrics().elidedText(codec, Qt::ElideRight, textW);
+    painter->drawText(QRectF{left, r.top() + 7, textW, r.height() / 2 - 4}, Qt::AlignLeft | Qt::AlignVCenter, codecText);
+    if (!detail.isEmpty()) {
+      auto used = painter->fontMetrics().horizontalAdvance(codecText);
+      painter->setFont(font);
+      painter->setPen(c.muted);
+      painter->drawText(QRectF{left + used, r.top() + 7, textW - used, r.height() / 2 - 4}, Qt::AlignLeft | Qt::AlignVCenter,
+                        painter->fontMetrics().elidedText(u" · "_s + detail, Qt::ElideRight, textW - used));
+    }
+    painter->setFont(small);
+    painter->setPen(c.muted);
+    painter->drawText(QRectF{left, r.center().y() + 1, textW, r.height() / 2 - 8}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(line2, Qt::ElideMiddle, textW));
+
+    painter->restore();
+  }
+
+  bool
+  editorEvent(QEvent *event, QAbstractItemModel *model, QStyleOptionViewItem const &option, QModelIndex const &index) override {
+    if ((event->type() == QEvent::MouseButtonRelease) || (event->type() == QEvent::MouseButtonPress) || (event->type() == QEvent::MouseButtonDblClick)) {
+      auto pos = static_cast<QMouseEvent *>(event)->position().toPoint();
+      if (toggleRect(option.rect).adjusted(-4, -6, 4, 6).contains(pos)) {
+        if (event->type() == QEvent::MouseButtonRelease) {
+          auto idx   = index.sibling(index.row(), 0);
+          auto state = idx.data(Qt::CheckStateRole).toInt() == Qt::Checked ? Qt::Unchecked : Qt::Checked;
+          model->setData(idx, state, Qt::CheckStateRole);
+        }
+        return true;
+      }
+    }
+    return QStyledItemDelegate::editorEvent(event, model, option, index);
+  }
+};
+
+class SourceFileRowDelegate : public QStyledItemDelegate {
+public:
+  SourceFileModel *m_model;
+  QWidget *m_view;
+
+  SourceFileRowDelegate(SourceFileModel *model, QWidget *view) : QStyledItemDelegate{view}, m_model{model}, m_view{view} {}
+
+  QSize sizeHint(QStyleOptionViewItem const &, QModelIndex const &) const override { return {200, 56}; }
+
+  void
+  paint(QPainter *painter, QStyleOptionViewItem const &option, QModelIndex const &index) const override {
+    if (index.column() != 0)
+      return;
+    auto file = m_model->fromIndex(index.sibling(index.row(), 0));
+    if (!file) {
+      QStyledItemDelegate::paint(painter, option, index);
+      return;
+    }
+
+    auto c        = rowColors(*m_view);
+    auto selected = option.state & QStyle::State_Selected;
+    auto r        = QRectF{option.rect}.adjusted(2, 3, -2, -3);
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+
+    painter->setPen(selected ? QPen{c.border, 1} : Qt::NoPen);
+    painter->setBrush(selected ? c.rowSelected : c.row);
+    painter->drawRoundedRect(r, 10, 10);
+
+    // icon tile: colour of the first track type
+    auto hasVideo = false, hasAudio = false;
+    for (auto const &track : file->m_tracks) {
+      hasVideo |= track->isVideo();
+      hasAudio |= track->isAudio();
+    }
+    auto tileColor = hasVideo ? typeColor(TrackType::Video) : hasAudio ? typeColor(TrackType::Audio) : typeColor(TrackType::Subtitles);
+    auto tile      = QRectF{r.left() + 8, r.center().y() - 18, 36, 36};
+    auto tileBg    = tileColor;
+    tileBg.setAlpha(45);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(tileBg);
+    painter->drawRoundedRect(tile, 8, 8);
+
+    QPen pen{tileColor, 1.7};
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    painter->setPen(pen);
+    painter->setBrush(Qt::NoBrush);
+    auto ir = tile.adjusted(9, 11, -9, -11);
+    painter->drawRoundedRect(ir, 2, 2);
+    if (hasVideo) {
+      painter->drawLine(QPointF{ir.left() + 4, ir.top()}, QPointF{ir.left() + 4, ir.bottom()});
+      painter->drawLine(QPointF{ir.right() - 4, ir.top()}, QPointF{ir.right() - 4, ir.bottom()});
+    } else {
+      painter->drawLine(QPointF{ir.left() + 3, ir.bottom() - 4}, QPointF{ir.right() - 3, ir.bottom() - 4});
+      painter->drawLine(QPointF{ir.left() + 3, ir.top() + 5}, QPointF{ir.center().x(), ir.top() + 5});
+    }
+
+    auto font  = option.font;
+    auto bold  = font;
+    bold.setBold(true);
+    auto small = font;
+    small.setPointSizeF(font.pointSizeF() * 0.9);
+
+    auto left  = tile.right() + 10;
+    auto textW = r.right() - 10 - left;
+    auto info  = QFileInfo{file->m_fileName};
+    auto name  = file->isAdditionalPart() ? QY("(additional part)") + u" "_s + info.fileName() : info.fileName();
+    auto line2 = u"%1 · %2 · %3"_s.arg(file->container())
+                                  .arg(Q(mtx::string::format_file_size(info.size())))
+                                  .arg(QY("%1 tracks").arg(file->m_tracks.size()));
+
+    painter->setFont(bold);
+    painter->setPen(c.text);
+    painter->drawText(QRectF{left, r.top() + 8, textW, r.height() / 2 - 4}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(name, Qt::ElideMiddle, textW));
+    painter->setFont(small);
+    painter->setPen(c.muted);
+    painter->drawText(QRectF{left, r.center().y() + 1, textW, r.height() / 2 - 8}, Qt::AlignLeft | Qt::AlignVCenter, painter->fontMetrics().elidedText(line2, Qt::ElideRight, textW));
+
+    painter->restore();
+  }
+};
+
+void
+hideAllButFirstColumn(QTreeView &view) {
+  if (!view.model())
+    return;
+  view.setColumnHidden(0, false);
+  for (auto col = 1, num = view.model()->columnCount(); col < num; ++col)
+    view.setColumnHidden(col, true);
+}
+
+void
+turnIntoCardList(QTreeView &view) {
+  view.header()->hide();
+  hideAllButFirstColumn(view);
+  // the header manager restores the saved column layout asynchronously – hide again afterwards
+  QTimer::singleShot(0,   &view, [&view]() { hideAllButFirstColumn(view); });
+  QTimer::singleShot(250, &view, [&view]() { hideAllButFirstColumn(view); });
+  QObject::connect(view.model(), &QAbstractItemModel::columnsInserted, &view, [&view]() { hideAllButFirstColumn(view); });
+  QObject::connect(view.model(), &QAbstractItemModel::modelReset,      &view, [&view]() { hideAllButFirstColumn(view); });
+  QObject::connect(view.header(), &QHeaderView::sectionCountChanged,   &view, [&view]() { QTimer::singleShot(0, &view, [&view]() { hideAllButFirstColumn(view); }); });
+  view.header()->setStretchLastSection(true);
+  view.setRootIsDecorated(false);
+  view.setIndentation(14);
+  view.setUniformRowHeights(false);
+  view.setFrameShape(QFrame::NoFrame);
+  view.setAlternatingRowColors(false);
+  view.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  view.setMouseTracking(true);
+  view.setAttribute(Qt::WA_Hover);
 }
 
 } // anonymous namespace
@@ -252,12 +586,45 @@ Tab::wsqApplyStyleSheet() {
     "QToolButton#startMuxing::menu-button { border-left: 1px solid rgba(0,0,0,60); width: 34px;"
     "  border-top-right-radius: 11px; border-bottom-right-radius: 11px; }"
     "QToolButton#startMuxing::menu-button:hover { background: %15; }"
-    "QTreeView#tracks::item { padding: 4px 2px; }"
-    "QTreeView#files::item { padding: 3px 2px; }"
+    "QWidget[wsqCard=\"true\"] { background: %1; border: 1px solid %2; border-radius: 12px; }"
+    "QLabel[wsqSection=\"true\"] { color: %8; font-weight: 600; letter-spacing: 1px; background: transparent; border: none; }"
+    "QTreeView#tracks, QTreeView#files { background: transparent; border: none; selection-background-color: transparent; outline: 0; }"
+    "QTreeView#tracks::item, QTreeView#files::item, QTreeView#tracks::item:selected, QTreeView#files::item:selected,"
+    "QTreeView#tracks::item:hover, QTreeView#files::item:hover { background: transparent; border: none; }"
+    "QTreeView#tracks::branch, QTreeView#files::branch { background: transparent; }"
+    "QTabWidget#tabs::pane { border: none; background: transparent; top: 0px; }"
+    "QTabWidget#tabs > QTabBar { background: transparent; }"
+    "QTabWidget#tabs > QTabBar::tab { background: transparent; color: %8; border: none; border-radius: 8px;"
+    "  padding: 7px 16px; margin: 0 4px 8px 0; }"
+    "QTabWidget#tabs > QTabBar::tab:selected { background: %12; color: %7; }"
+    "QTabWidget#tabs > QTabBar::tab:hover:!selected { color: %7; }"
+    "QWidget#wsqTrackCard QLineEdit, QWidget#wsqTrackCard QComboBox:editable { background: %5; border: 1px solid %6; border-radius: 7px;"
+    "  padding: 0 8px; min-height: 28px; color: %7; }"
+    "QWidget#wsqTrackCard QLineEdit:focus { border-color: %13; }"
+    "QScrollArea#propertiesScrollArea, QTabWidget#twProperties::pane { background: %1; border: 1px solid %2; border-radius: 12px; }"
+    "QFrame#wsqSegment { background: %5; border: none; border-radius: 9px; }"
+    "QPushButton#wsqFlagButton { background: transparent; border: none; border-radius: 7px; color: %8; padding: 6px 4px; min-height: 18px; }"
+    "QPushButton#wsqFlagButton:hover { color: %7; }"
+    "QPushButton#wsqFlagButton:checked { background: %13; color: white; }"
+    "QPushButton#wsqFlagButton:disabled { color: %2; }"
   }.arg(card, cardBrd, shelf, tile, field, fieldB, text, muted, button, dashed, newest)
    .arg(dark ? u"#1b2a45"_s : u"#d6e5ff"_s, accent, accentH, accentP);
 
   setStyleSheet(css);
+
+  // dark backgrounds for everything inside the tab (combos, scroll areas, …)
+  if (dark) {
+    auto pal = QApplication::palette();
+    pal.setColor(QPalette::Window,        QColor{u"#111318"_s});
+    pal.setColor(QPalette::Base,          QColor{u"#15181e"_s});
+    pal.setColor(QPalette::AlternateBase, QColor{u"#1a1d24"_s});
+    pal.setColor(QPalette::Button,        QColor{u"#1d212b"_s});
+    setPalette(pal);
+    setAutoFillBackground(true);
+  } else {
+    setPalette(QApplication::palette());
+    setAutoFillBackground(false);
+  }
 }
 
 void
@@ -339,7 +706,8 @@ Tab::setupWsQLayout() {
 
   auto inputSplitter = p.ui->mergeInputSplitter;
   auto rightSplitter = new QSplitter{Qt::Vertical, inputSplitter};
-  rightSplitter->setObjectName(u"wsqMergeRightSplitter"_s);
+  rightSplitter->setObjectName(u"wsqMergeRightSplitter2"_s);
+  p.wsqRightSplitter = rightSplitter;
   rightSplitter->setChildrenCollapsible(false);
 
   p.ui->layoutWidget1->setParent(nullptr);  // tracks
@@ -367,7 +735,8 @@ Tab::setupWsQLayout() {
   if (!cfg.m_splitterSizes.contains(inputSplitter->objectName()))
     cfg.m_splitterSizes[inputSplitter->objectName()] = { 640, 420 };
   if (!cfg.m_splitterSizes.contains(rightSplitter->objectName()))
-    cfg.m_splitterSizes[rightSplitter->objectName()] = { 150, 500, 500 };
+    cfg.m_splitterSizes[rightSplitter->objectName()] = { 190, 300, 400, 400 };
+  wsqSetupInputCards();
   cfg.handleSplitterSizes(inputSplitter);
   cfg.handleSplitterSizes(rightSplitter);
 
@@ -566,6 +935,187 @@ Tab::setupWsQLayout() {
 }
 
 void
+Tab::wsqSetupInputCards() {
+  auto &p = *p_func();
+
+  // ── track + source file lists as card rows ──
+  p.ui->tracks->setItemDelegate(new TrackRowDelegate{p.tracksModel, p.ui->tracks});
+  turnIntoCardList(*p.ui->tracks);
+  p.ui->files->setItemDelegate(new SourceFileRowDelegate{p.filesModel, p.ui->files});
+  turnIntoCardList(*p.ui->files);
+
+  connect(p.tracksModel, &QStandardItemModel::dataChanged, this, [this]() { p_func()->ui->tracks->viewport()->update(); });
+  connect(p.filesModel,  &QStandardItemModel::dataChanged, this, [this]() { p_func()->ui->files->viewport()->update(); });
+
+  for (auto label : { p.ui->tracksLabel, p.ui->filesLabel })
+    label->setProperty("wsqSection", true);
+  p.ui->propertiesLabel->hide();
+
+  for (auto widget : { p.ui->layoutWidget1, p.ui->layoutWidget }) {
+    widget->setAttribute(Qt::WA_StyledBackground);
+    widget->setProperty("wsqCard", true);
+    if (widget->layout())
+      widget->layout()->setContentsMargins(12, 10, 12, 12);
+  }
+
+  // ── compact track properties ──
+  auto compact = new QWidget{p.wsqRightSplitter};
+  compact->setObjectName(u"wsqTrackCard"_s);
+  compact->setAttribute(Qt::WA_StyledBackground);
+  compact->setProperty("wsqCard", true);
+
+  auto vbox = new QVBoxLayout{compact};
+  vbox->setContentsMargins(14, 12, 14, 14);
+  vbox->setSpacing(8);
+
+  auto header = new QHBoxLayout;
+  p.wsqTrackTitle = new QLabel{compact};
+  p.wsqTrackTitle->setProperty("wsqSection", true);
+  p.wsqTrackSelected = new QLabel{compact};
+  p.wsqMoreButton = new QPushButton{compact};
+  p.wsqMoreButton->setObjectName(u"wsqLinkButton"_s);
+  p.wsqMoreButton->setCheckable(true);
+  p.wsqMoreButton->setCursor(Qt::PointingHandCursor);
+  header->addWidget(p.wsqTrackTitle);
+  header->addSpacing(6);
+  header->addWidget(p.wsqTrackSelected, 1);
+  header->addWidget(p.wsqMoreButton);
+  vbox->addLayout(header);
+
+  auto grid = new QGridLayout;
+  grid->setHorizontalSpacing(10);
+  grid->setVerticalSpacing(4);
+
+  auto addField = [&](int row, int col, QLabel *&label, QWidget *field, QLabel *oldLabel) {
+    label = new QLabel{compact};
+    label->setObjectName(u"wsqFieldLabel"_s);
+    if (oldLabel)
+      oldLabel->hide();
+    field->setParent(compact);
+    field->show();
+    grid->addWidget(label, row * 2,     col);
+    grid->addWidget(field, row * 2 + 1, col);
+  };
+
+  addField(0, 0, p.wsqLblName,        p.ui->trackName,     p.ui->trackNameLabel);
+  addField(0, 1, p.wsqLblLanguage,    p.ui->trackLanguage, p.ui->trackLanguageLabel);
+  addField(1, 0, p.wsqLblDelay,       p.ui->delay,         p.ui->delayLabel);
+  addField(1, 1, p.wsqLblCompression, p.ui->compression,   p.ui->compressionLabel);
+  grid->setColumnStretch(0, 1);
+  grid->setColumnStretch(1, 1);
+  vbox->addLayout(grid);
+
+  p.wsqLblFlags = new QLabel{compact};
+  p.wsqLblFlags->setObjectName(u"wsqFieldLabel"_s);
+  vbox->addWidget(p.wsqLblFlags);
+
+  auto segment = new QFrame{compact};
+  segment->setObjectName(u"wsqSegment"_s);
+  auto segLayout = new QHBoxLayout{segment};
+  segLayout->setContentsMargins(3, 3, 3, 3);
+  segLayout->setSpacing(4);
+
+  auto combos = QList<QComboBox *>{ p.ui->defaultTrackFlag, p.ui->forcedTrackFlag, p.ui->originalFlag, p.ui->commentaryFlag };
+  p.wsqFlagButtons.clear();
+
+  for (auto combo : combos) {
+    auto button = new QPushButton{segment};
+    button->setObjectName(u"wsqFlagButton"_s);
+    button->setCheckable(true);
+    button->setCursor(Qt::PointingHandCursor);
+    segLayout->addWidget(button, 1);
+    p.wsqFlagButtons << button;
+
+    connect(button, &QPushButton::clicked, this, [combo](bool checked) {
+      for (auto idx = 0, num = combo->count(); idx < num; ++idx) {
+        auto data = combo->itemData(idx);
+        if (data.isValid() && (data.toBool() == checked)) {
+          combo->setCurrentIndex(idx);
+          return;
+        }
+      }
+    });
+    connect(combo, &QComboBox::currentIndexChanged, this, [this]() { wsqSyncTrackCard(); });
+  }
+  vbox->addWidget(segment);
+  vbox->addStretch(1);
+
+  p.wsqRightSplitter->insertWidget(1, compact);
+  p.wsqRightSplitter->setStretchFactor(1, 0);
+
+  // the full property list only on demand
+  p.wsqFullPropertiesUseTabs = !p.ui->twProperties->isHidden();
+  p.ui->wProperties->hide();
+  p.ui->twProperties->hide();
+
+  connect(p.wsqMoreButton, &QPushButton::toggled, this, [this]() { wsqSyncTrackCard(); });
+  connect(p.ui->tracks->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() { QTimer::singleShot(0, this, [this]() { wsqSyncTrackCard(); }); });
+  connect(MainWindow::get(), &MainWindow::preferencesChanged, this, [this]() {
+    auto &p = *p_func();
+    p.wsqFullPropertiesUseTabs = !p.ui->twProperties->isHidden() || (p.ui->wProperties->isHidden() && p.wsqFullPropertiesUseTabs);
+    wsqSyncTrackCard();
+  });
+
+  // the language field is a link label – keep it in the normal text colour
+  for (auto label : p.ui->trackLanguage->findChildren<QWidget *>()) {
+    auto pal = label->palette();
+    pal.setColor(QPalette::Link,        pal.color(QPalette::Text));
+    pal.setColor(QPalette::LinkVisited, pal.color(QPalette::Text));
+    label->setPalette(pal);
+  }
+
+  wsqSyncTrackCard();
+}
+
+void
+Tab::wsqSyncTrackCard() {
+  auto &p = *p_func();
+
+  if (!p.wsqMoreButton)
+    return;
+
+  auto more    = p.wsqMoreButton->isChecked();
+  auto wasMore = p.ui->wProperties->isVisibleTo(this) || p.ui->twProperties->isVisibleTo(this);
+  p.ui->wProperties->setVisible(more && !p.wsqFullPropertiesUseTabs);
+  p.ui->twProperties->setVisible(more && p.wsqFullPropertiesUseTabs);
+
+  // give the full property list most of the column when it is opened
+  if (more && !wasMore && p.wsqRightSplitter && (p.wsqRightSplitter->count() == 4)) {
+    auto sizes = p.wsqRightSplitter->sizes();
+    auto total = 0;
+    for (auto size : sizes)
+      total += size;
+    auto files   = std::min(sizes[0], total / 4);
+    auto compact = std::min(p.wsqRightSplitter->widget(1)->sizeHint().height(), total / 3);
+    auto rest    = std::max(100, total - files - compact);
+    p.wsqRightSplitter->setSizes(p.wsqFullPropertiesUseTabs ? QList<int>{ files, compact, 0, rest } : QList<int>{ files, compact, rest, 0 });
+  }
+  p.wsqMoreButton->setText(more ? QY("Less ▴") : QY("More: accessibility, timestamps, FPS ▾"));
+
+  auto combos = QList<QComboBox *>{ p.ui->defaultTrackFlag, p.ui->forcedTrackFlag, p.ui->originalFlag, p.ui->commentaryFlag };
+  for (auto idx = 0; idx < combos.size(); ++idx) {
+    auto button = p.wsqFlagButtons.value(idx);
+    if (!button)
+      continue;
+    auto data = combos[idx]->currentData();
+    QSignalBlocker blocker{button};
+    button->setEnabled(combos[idx]->isEnabled());
+    button->setChecked(combos[idx]->isEnabled() && data.isValid() && data.toBool());
+  }
+
+  auto tracks = selectedTracks();
+  if (tracks.isEmpty())
+    p.wsqTrackSelected->setText(QY("no track selected"));
+  else if (tracks.size() > 1)
+    p.wsqTrackSelected->setText(QY("%1 tracks selected").arg(tracks.size()));
+  else {
+    auto track = tracks.first();
+    auto lang  = track->m_language.is_valid() ? Q(track->m_language.format()) : QString{};
+    p.wsqTrackSelected->setText(lang.isEmpty() ? track->m_codec : u"%1 · %2"_s.arg(track->m_codec, lang));
+  }
+}
+
+void
 Tab::wsqRetranslateUi() {
   auto &p = *p_func();
 
@@ -583,6 +1133,18 @@ Tab::wsqRetranslateUi() {
   p.wsqShowAttachments->setText(QY("Details…"));
   p.wsqShowAttachments->setToolTip(QY("Edit names, descriptions and MIME types on the \"Attachments\" tab."));
   p.wsqAddTile->setText(QY("From folder…"));
+  p.ui->tracksLabel->setText(QY("TRACKS, CHAPTERS AND TAGS"));
+  p.ui->filesLabel->setText(QY("SOURCE FILES"));
+  p.wsqTrackTitle->setText(QY("TRACK"));
+  p.wsqLblName->setText(QY("Name"));
+  p.wsqLblLanguage->setText(QY("Language"));
+  p.wsqLblDelay->setText(QY("Delay (ms)"));
+  p.wsqLblCompression->setText(QY("Compression"));
+  p.wsqLblFlags->setText(QY("Flags"));
+  auto flagTexts = QStringList{ QY("Default (flag)"), QY("Forced (flag)"), QY("Original (flag)"), QY("Commentary (flag)") };
+  for (auto idx = 0; idx < std::min<int>(flagTexts.size(), p.wsqFlagButtons.size()); ++idx)
+    p.wsqFlagButtons[idx]->setText(flagTexts[idx]);
+  wsqSyncTrackCard();
 
   wsqScheduleShelfRefresh();
 }
