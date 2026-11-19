@@ -1248,9 +1248,6 @@ Tab::wsqExtractedSourceAttachment(Track const &attachedFile) {
   p.wsqExtracting << target;
 
   auto process = new QProcess{this};
-#if defined(SYS_WINDOWS)
-  process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) { args->flags |= 0x08000000; }); // CREATE_NO_WINDOW
-#endif
   connect(process, &QProcess::finished, this, [this, process, target]() {
     p_func()->wsqExtracting.remove(target);
     process->deleteLater();
