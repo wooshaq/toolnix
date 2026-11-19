@@ -173,6 +173,9 @@ Tool::setupUi() {
 
   Util::setupTabWidgetHeaders(*p.ui->merges);
 
+  // WsQ: no "<No destination file>" tab header while there is only one set of settings
+  p.ui->merges->setTabBarAutoHide(true);
+
   showMergeWidget();
 
   retranslateUi();
@@ -344,7 +347,9 @@ Tool::retranslateUi() {
 
   p.languageShortcutsMenu->setTitle(QY("Set &language"));
 
-  p.ui->gbDragAndDrop->setHidden(!Util::Settings::get().m_mergeShowDNDZones);
+  // WsQ: no drag & drop zones column – files can be dropped onto the source files, tracks and
+  // the attachments shelf directly.
+  p.ui->gbDragAndDrop->setHidden(true);
 
   Util::setToolTip(p.ui->wDNDFilesAllCurrent,    QY("Drag & drop files here to add all of them to the current multiplex settings."));
   Util::setToolTip(p.ui->wDNDFilesAllOneNew,     QY("Drag & drop files here to create a new multiplex settings tab & add all files there."));
@@ -936,6 +941,16 @@ Tool::handleIdentifiedSourceFiles(IdentificationPack &pack) {
       && std::any_of(identifiedSourceFiles.begin(), identifiedSourceFiles.end(), [](auto const &file) { return file->hasVideoTrack(); })) {
     auto newTab = appendNewTab();
     newTab->addOrAppendIdentifiedFiles(identifiedSourceFiles, {}, IdentificationPack::AddMode::Add);
+
+    // WsQ: the old settings are already in the job queue – close them without asking, so there
+    // is always just one set of settings (the tab bar stays hidden).
+    auto oldIdx = p.ui->merges->indexOf(tab);
+    if (oldIdx >= 0) {
+      p.ui->merges->removeTab(oldIdx);
+      tab->deleteLater();
+    }
+    p.ui->merges->setCurrentWidget(newTab);
+    showMergeWidget();
     return;
   }
 
