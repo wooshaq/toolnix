@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write      # WsQ: builds go to a draft release (the artifact storage quota fills up)
   id-token: write      # build provenance attestation
   attestations: write
 
@@ -67,10 +67,13 @@ jobs:
             dist/*.exe
             dist/*.zip
 
-      - uses: actions/upload-artifact@v5
-        with:
-          name: mkvtoolnix-windows
-          path: |
-            dist/*.exe
-            dist/*.zip
-            dist/SHA256SUMS.txt
+      # WsQ: draft release instead of an Actions artifact – releases don't count against the
+      # artifact storage quota, drafts stay private
+      - name: Upload to a draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $short = "${{ github.sha }}".Substring(0, 7)
+          $files = @(Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe', '.zip', '.txt' } | ForEach-Object { $_.FullName })
+          gh release create "build-${{ github.run_id }}" @files --repo "${{ github.repository }}" --draft --target "${{ github.sha }}" --title "Toolnix WsQ build $short" --notes "GitHub Actions run ${{ github.run_id }}, commit ${{ github.sha }}"
