@@ -18884,3 +18884,69 @@ msgstr "Z powrotem jedno pole – plik znów dostaje nazwę z tytułu."
 #: src/mkvtoolnix-gui/merge/wsq_layout.cpp
 msgid "Splits the field: the full title goes into the metadata, a shorter title on the right names the file (with '' ꞉ ？, the folder name and [S]/[Sv])."
 msgstr "Dzieli pole: pełny tytuł idzie do metadanych, krótszy tytuł po prawej nazywa plik (z '' ꞉ ？, nazwą folderu i [S]/[Sv])."
+
+msgid "%1 characters"
+msgstr "znaków: %1"
+
+msgid "the name has %1 characters, Windows allows %2 – shorten it"
+msgstr "nazwa ma %1 znaków, Windows pozwala na %2 – skróć ją"
+
+msgid "the name has %1 of %2 characters"
+msgstr "nazwa ma %1 z %2 dozwolonych znaków"
+
+msgid "Paste a shorter title – empty = the full title names the file"
+msgstr "Wklej krótszy tytuł – puste = pełna, długa nazwa"
+
+msgid "Delete chapters"
+msgstr "Usuń rozdziały"
+
+msgid "Sure? Click again"
+msgstr "Na pewno? Kliknij"
+
+msgid "Deletes the chapters inside the source file itself (mkvpropedit) – no multiplexing, the file is changed in place."
+msgstr "Usuwa rozdziały bezpośrednio z pliku źródłowego (mkvpropedit) – bez multipleksowania, plik jest zmieniany na miejscu."
+
+msgid "Deleting the chapters…"
+msgstr "Usuwanie rozdziałów…"
+
+msgid "✕ The chapters could not be deleted"
+msgstr "✕ Nie udało się usunąć rozdziałów"
+
+msgid "✓ Chapters deleted from %1"
+msgstr "✓ Rozdziały usunięte z %1"
+
+msgid "Markers after the code"
+msgstr "Dopiski po kodzie"
+
+msgid "If the name of the source file contains the given text, the marker is put right after the code in the destination file name: \"PPPD-752 [U] - title\"."
+msgstr "Jeśli nazwa pliku źródłowego zawiera podany tekst, dopisek trafia zaraz po kodzie w nazwie pliku docelowego: „PPPD-752 [U] - tytuł”."
+
+msgid "Whole words are compared, upper/lower case doesn't matter. Use * for any characters (\"leak*\" also finds \"leaked\") and commas for several texts. [S]/[Sv] for Subtitle Nexus subtitles keep working on their own and always come first."
+msgstr "Porównywane są całe słowa, wielkość liter nie ma znaczenia. * zastępuje dowolne znaki („leak*” znajdzie też „leaked”), a przecinek rozdziela kilka tekstów. [S]/[Sv] dla napisów Subtitle Nexus działa dalej samo i zawsze jest pierwsze."
+
+msgid "Source file name contains"
+msgstr "Nazwa pliku źródłowego zawiera"
+
+msgid "Marker after the code"
+msgstr "Dopisek po kodzie"
+
+msgid "+ Add rule"
+msgstr "+ Dodaj regułę"
+
+msgid "Try it: type or paste the name of a source file"
+msgstr "Sprawdź: wpisz lub wklej nazwę pliku źródłowego"
+
+msgid "→ no rule matches"
+msgstr "→ żadna reguła nie pasuje"
+
+msgid "→ %1, but there is no code in this name to put it after"
+msgstr "→ %1, ale w tej nazwie nie ma kodu, po którym można to wstawić"
+
+msgid "e.g. uncensored, leak*"
+msgstr "np. uncensored, leak*"
+
+msgid "e.g. [U]"
+msgstr "np. [U]"
+
+msgid "Remove this rule"
+msgstr "Usuń tę regułę"

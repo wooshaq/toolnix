@@ -31,6 +31,7 @@
 #include "mkvtoolnix-gui/util/side_by_side_multi_select.h"
 #include "mkvtoolnix-gui/util/string_list_configuration_widget.h"
 #include "mkvtoolnix-gui/util/widget.h"
+#include "mkvtoolnix-gui/util/wsq_rules.h"
 #include "qregularexpression.h"
 
 namespace mtx::gui {
@@ -53,6 +54,9 @@ PreferencesDialog::PreferencesDialog(QWidget *parent,
   , m_ignoreNextCurrentChange{}
 {
   ui->setupUi(this);
+
+  // WsQ: additional page right behind "Destination file name" – must match the order in setupPageSelector()
+  ui->pages->insertWidget(static_cast<int>(Page::WsQMarkers), Util::createWsQMarkerRulesPage(ui->pages, m_wsqSaveMarkerRules));
 
   setupPageSelector(pageToShow == Page::PreviouslySelected ? ms_previouslySelectedPage : pageToShow);
 
@@ -272,6 +276,7 @@ PreferencesDialog::setupPageSelector(Page pageToShow) {
                    addItem(Page::DefaultValues,       pMerge,  QY("Default values"));
                    addItem(Page::DeriveTrackLanguage, pMerge,  QY("Deriving track languages"));
                    addItem(Page::Output,              pMerge,  QY("Destination file name"));
+                   addItem(Page::WsQMarkers,          pMerge,  QY("Markers after the code"));
                    addItem(Page::EnablingTracks,      pMerge,  QY("Enabling items"));
                    addItem(Page::Playlists,           pMerge,  QY("Playlists & Blu-rays"));
                    addItem(Page::Info,                nullptr, QY("Info tool"),        "document-preview-archive");
@@ -1268,6 +1273,9 @@ PreferencesDialog::revertFileColorsToDefault() {
 
 void
 PreferencesDialog::save() {
+  if (m_wsqSaveMarkerRules)
+    m_wsqSaveMarkerRules();
+
   // GUI page:
   m_cfg.m_uiLocale                                            = ui->cbGuiInterfaceLanguage->currentData().toString();
   m_cfg.m_tabPosition                                         = static_cast<QTabWidget::TabPosition>(ui->cbGuiTabPositions->currentData().toInt());

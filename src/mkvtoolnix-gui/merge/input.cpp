@@ -42,6 +42,7 @@
 #include "mkvtoolnix-gui/util/model.h"
 #include "mkvtoolnix-gui/util/settings.h"
 #include "mkvtoolnix-gui/util/widget.h"
+#include "mkvtoolnix-gui/util/wsq_rules.h"
 
 namespace mtx::gui::Merge {
 
@@ -1936,32 +1937,30 @@ Tab::wsqApplySubtitleMarker(QString baseName) {
   };
   scan(p.config.m_files);
 
-  if (!hasVega && !hasOther)
-    return baseName;
-
-  auto marker = hasVega ? u"[Sv]"_s : u"[S]"_s;
-
-  static QRegularExpression const s_codeRE{uR"((?<![A-Za-z0-9])(?:[A-Z]{2,6}\d{3,5}|[A-Za-z]{2,6}-\d{3,5})(?![0-9]))"_s};
-  auto match = s_codeRE.match(baseName);
-  if (!match.hasMatch())
-    return baseName;
-
-  auto head = baseName.left(match.capturedEnd());
-  auto rest = baseName.mid(match.capturedEnd());
-
-  // drop an existing [S]/[Sv] marker right after the code
-  static QRegularExpression const s_markerRE{uR"(^\s*\[(?:S|Sv)\])"_s, QRegularExpression::CaseInsensitiveOption};
-  rest.remove(s_markerRE);
-
-  if (rest.trimmed().isEmpty())
-    rest.clear();
-  else if (!rest.startsWith(u" ["_s)) {
-    static QRegularExpression const s_leadingSepRE{uR"(^[\s\-–—_]+)"_s};
-    rest.remove(s_leadingSepRE);
-    rest = u" - "_s + rest;
+  QStringList markers, toDrop;
+  if (hasVega || hasOther) {
+    markers << (hasVega ? u"[Sv]"_s : u"[S]"_s);
+    toDrop  << u"[S]"_s << u"[Sv]"_s;
   }
 
-  return head + u" "_s + marker + rest;
+  // WsQ: user-defined rules from the preferences: source file name contains … → marker. Only files
+  // with a video track count as "the original"; without any the first file does.
+  QStringList originalNames;
+  for (auto const &file : p.config.m_files)
+    for (auto const &track : file->m_tracks)
+      if (track->isVideo()) {
+        originalNames << file->m_fileName;
+        break;
+      }
+  if (originalNames.isEmpty() && !p.config.m_firstInputFileName.isEmpty())
+    originalNames << p.config.m_firstInputFileName;
+
+  auto rules = Util::wsqMarkerRules();
+  for (auto const &marker : Util::wsqMarkersForFileNames(rules, originalNames))
+    if (!markers.contains(marker, Qt::CaseInsensitive))
+      markers << marker;
+
+  return Util::wsqInsertMarkersAfterCode(baseName, markers, toDrop);
 }
 
 void

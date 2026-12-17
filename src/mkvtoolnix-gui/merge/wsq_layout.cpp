@@ -43,6 +43,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include "common/iso639.h"
 #include "common/qt.h"
 #include "common/strings/formatting.h"
 #include "mkvtoolnix-gui/main_window/main_window.h"
@@ -62,6 +63,8 @@
 #include "mkvtoolnix-gui/util/files_drag_drop_widget.h"
 #include "mkvtoolnix-gui/util/message_box.h"
 #include "mkvtoolnix-gui/util/settings.h"
+#include "mkvtoolnix-gui/util/wsq_flags.h"
+#include "mkvtoolnix-gui/app.h"
 
 namespace mtx::gui::Merge {
 
@@ -69,8 +72,14 @@ using namespace mtx::gui;
 
 namespace {
 
-auto const s_thumbSize       = QSize{64, 92};
+auto const s_thumbSize       = QSize{64, 92};    // placeholders
+auto const s_thumbMaxSize    = QSize{158, 104};  // covers are shown whole, scaled to fit in here
 auto const s_newestThumbSize = QSize{52, 76};
+auto const s_newestMaxSize   = QSize{124, 84};
+
+// a title longer than this opens the field for a shorter file name on its own
+constexpr auto s_longTitle       = 200;
+constexpr auto s_maxFileNameSize = 255;  // NTFS
 
 QString
 settingsKeyAttachmentsFolder() {
@@ -497,12 +506,13 @@ Tab::wsqSetAttachmentsFolder(QString const &folder) {
 QPixmap
 Tab::wsqThumbnailFor(QString const &fileName,
                      QString const &mimeType,
-                     QSize const &size) {
+                     QSize const &maxSize,
+                     QSize const &placeholderSize) {
   auto &p   = *p_func();
   auto dpr  = devicePixelRatioF();
   auto dark = isDarkPalette(*this);
   auto info = QFileInfo{fileName};
-  auto key  = u"%1|%2|%3x%4"_s.arg(info.absoluteFilePath()).arg(info.lastModified().toMSecsSinceEpoch()).arg(size.width()).arg(size.height());
+  auto key  = u"%1|%2|%3x%4"_s.arg(info.absoluteFilePath()).arg(info.lastModified().toMSecsSinceEpoch()).arg(maxSize.width()).arg(maxSize.height());
 
   if (p.wsqThumbCache.contains(key))
     return p.wsqThumbCache.value(key);
@@ -513,20 +523,19 @@ Tab::wsqThumbnailFor(QString const &fileName,
     QImageReader reader{fileName};
     reader.setAutoTransform(true);
 
+    // the whole picture, never cropped
     auto sourceSize = reader.size();
-    auto target     = size * dpr;
-
-    if (sourceSize.isValid() && !sourceSize.isEmpty())
-      reader.setScaledSize(sourceSize.scaled(target, Qt::KeepAspectRatioByExpanding));
+    if (sourceSize.isValid() && !sourceSize.isEmpty()) {
+      auto rotated = reader.transformation().testFlag(QImageIOHandler::TransformationRotate90);
+      auto box     = maxSize * dpr;
+      reader.setScaledSize(sourceSize.scaled(rotated ? box.transposed() : box, Qt::KeepAspectRatio).expandedTo({1, 1}));
+    }
 
     auto image = reader.read();
     if (!image.isNull()) {
-      // crop to the poster frame, centered
-      auto x = std::max(0, (image.width()  - target.width())  / 2);
-      auto y = std::max(0, (image.height() - target.height()) / 2);
-      image  = image.copy(x, y, std::min(image.width(), target.width()), std::min(image.height(), target.height()));
+      auto size = QSizeF{image.size()}.scaled(QSizeF{maxSize}, Qt::KeepAspectRatio).toSize().expandedTo({1, 1});
 
-      QPixmap pixmap{target};
+      QPixmap pixmap{size * dpr};
       pixmap.setDevicePixelRatio(dpr);
       pixmap.fill(Qt::transparent);
 
@@ -534,7 +543,7 @@ Tab::wsqThumbnailFor(QString const &fileName,
       painter.setRenderHint(QPainter::Antialiasing);
       painter.setRenderHint(QPainter::SmoothPixmapTransform);
       QPainterPath clip;
-      clip.addRoundedRect(QRectF{QPointF{0, 0}, QSizeF{size}}, 6, 6);
+      clip.addRoundedRect(QRectF{QPointF{0, 0}, QSizeF{size}}, 5, 5);
       painter.setClipPath(clip);
       painter.drawImage(QRectF{QPointF{0, 0}, QSizeF{size}}, image);
 
@@ -548,8 +557,8 @@ Tab::wsqThumbnailFor(QString const &fileName,
     auto suffix = info.suffix().toLower();
     auto isFont = mimeType.startsWith(u"font/"_s) || mimeType.contains(u"font"_s) || QStringList{u"ttf"_s, u"otf"_s, u"ttc"_s, u"woff"_s, u"woff2"_s}.contains(suffix);
 
-    result = isFont ? placeholderThumbnail(u"Aa"_s, size, bg, fg, dpr, true)
-           :          placeholderThumbnail(suffix.isEmpty() ? u"?"_s : suffix.toUpper(), size, bg, fg, dpr, false);
+    result = isFont ? placeholderThumbnail(u"Aa"_s, placeholderSize, bg, fg, dpr, true)
+           :          placeholderThumbnail(suffix.isEmpty() ? u"?"_s : suffix.toUpper(), placeholderSize, bg, fg, dpr, false);
   }
 
   p.wsqThumbCache.insert(key, result);
@@ -700,6 +709,9 @@ Tab::wsqApplyStyleSheet() {
     "QFrame#wsqSegment { background: %5; border: none; border-radius: 9px; }"
     "QPushButton#wsqFlagButton { background: transparent; border: none; border-radius: 7px; color: %8; padding: 6px 4px; min-height: 18px; }"
     "QPushButton#wsqFlagButton:hover { color: %7; }"
+    "QToolButton#wsqLanguageButton { background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 0; }"
+    "QToolButton#wsqLanguageButton:hover { border-color: %6; background: %5; }"
+    "QToolButton#wsqLanguageButton:checked { border-color: %13; background: %12; }"
     "QPushButton#wsqFlagButton:checked { background: %13; color: white; }"
     "QPushButton#wsqFlagButton:disabled { color: %2; }"
   }.arg(card, cardBrd, shelf, tile, field, fieldB, text, muted, button, dashed, newest)
@@ -834,6 +846,8 @@ Tab::setupWsQLayout() {
   });
   connect(p.wsqClearTitle, &QPushButton::clicked, p.ui->title, &QLineEdit::clear);
   connect(p.wsqSplitTitle, &QPushButton::toggled, this, [this](bool on) { wsqSetSplitTitle(on); });
+  connect(p.wsqSplitTitle, &QPushButton::pressed, this, [this]() { p_func()->wsqAutoSplit = false; });
+  connect(p.ui->output,    &QLineEdit::textChanged, this, [this]() { wsqUpdateNameLength(); });
   connect(p.wsqShortName,  &QLineEdit::textChanged, this, [this]() { wsqApplyShortFileName(); });
 
   // folder name as prefix of the destination file name – remembered across sessions
@@ -1011,7 +1025,21 @@ Tab::setupWsQLayout() {
   p.wsqSaveTitle = new QPushButton{muxCard};
   p.wsqSaveTitle->setObjectName(u"wsqPillButton"_s);
   p.wsqSaveTitle->setCursor(Qt::PointingHandCursor);
-  muxLayout->addWidget(p.wsqSaveTitle, 0, Qt::AlignHCenter);
+
+  p.wsqDeleteChapters = new QPushButton{muxCard};
+  p.wsqDeleteChapters->setObjectName(u"wsqPillButton"_s);
+  p.wsqDeleteChapters->setCursor(Qt::PointingHandCursor);
+  p.wsqDeleteChaptersTimer = new QTimer{this};
+  p.wsqDeleteChaptersTimer->setSingleShot(true);
+  p.wsqDeleteChaptersTimer->setInterval(4000);
+
+  auto inPlaceLayout = new QHBoxLayout;
+  inPlaceLayout->setSpacing(6);
+  inPlaceLayout->addStretch(1);
+  inPlaceLayout->addWidget(p.wsqSaveTitle);
+  inPlaceLayout->addWidget(p.wsqDeleteChapters);
+  inPlaceLayout->addStretch(1);
+  muxLayout->addLayout(inPlaceLayout);
 
   p.wsqMuxInfo = new QLabel{muxCard};
   p.wsqMuxInfo->setObjectName(u"wsqMuted"_s);
@@ -1021,6 +1049,19 @@ Tab::setupWsQLayout() {
   muxLayout->addStretch(1);
 
   connect(p.wsqSaveTitle, &QPushButton::clicked, this, &Tab::wsqSaveTitleOnly);
+  connect(p.wsqDeleteChaptersTimer, &QTimer::timeout, this, [this]() { p_func()->wsqDeleteChapters->setText(QY("Delete chapters")); });
+  connect(p.wsqDeleteChapters, &QPushButton::clicked, this, [this]() {
+    auto &p = *p_func();
+    // there is no way back, so the first click only asks
+    if (!p.wsqDeleteChaptersTimer->isActive()) {
+      p.wsqDeleteChapters->setText(QY("Sure? Click again"));
+      p.wsqDeleteChaptersTimer->start();
+      return;
+    }
+    p.wsqDeleteChaptersTimer->stop();
+    p.wsqDeleteChapters->setText(QY("Delete chapters"));
+    wsqRemoveChapters();
+  });
 
   bottomRow->addWidget(shelf, 1);
   bottomRow->addWidget(muxCard, 0);
@@ -1083,6 +1124,9 @@ Tab::setupWsQLayout() {
   connect(MainWindow::get(), &MainWindow::preferencesChanged, this, [this]() {
     p_func()->wsqThumbCache.clear();
     wsqApplyStyleSheet();
+    wsqRebuildLanguageButtons();
+    wsqSyncTrackCard();
+    wsqRedecorateDestination(false);   // the marker rules may have changed
     wsqScheduleShelfRefresh();
   });
 
@@ -1155,7 +1199,16 @@ Tab::wsqSetupInputCards() {
       oldLabel->hide();
     field->setParent(compact);
     field->show();
-    grid->addWidget(label, row * 2,     col);
+    if (field == p.ui->trackLanguage) {
+      // often used languages as flags next to the label – one click changes the language
+      p.wsqLanguageRow = new QHBoxLayout;
+      p.wsqLanguageRow->setSpacing(1);
+      p.wsqLanguageRow->setContentsMargins(0, 0, 0, 0);
+      p.wsqLanguageRow->addWidget(label);
+      p.wsqLanguageRow->addStretch(1);
+      grid->addLayout(p.wsqLanguageRow, row * 2, col);
+    } else
+      grid->addWidget(label, row * 2,   col);
     grid->addWidget(field, row * 2 + 1, col);
   };
 
@@ -1232,7 +1285,50 @@ Tab::wsqSetupInputCards() {
     label->setPalette(pal);
   }
 
+  connect(p.ui->trackLanguage, &Util::LanguageDisplayWidget::languageChanged, this, [this]() { wsqSyncTrackCard(); });
+
+  wsqRebuildLanguageButtons();
   wsqSyncTrackCard();
+}
+
+void
+Tab::wsqRebuildLanguageButtons() {
+  auto &p = *p_func();
+
+  if (!p.wsqLanguageRow)
+    return;
+
+  for (auto button : p.wsqLanguageButtons)
+    button->deleteLater();
+  p.wsqLanguageButtons.clear();
+
+  // the same list as in the language drop-down boxes (Preferences → Often used selections); more
+  // than ten don't fit next to the label
+  for (auto const &[description, code] : App::commonIso639Languages()) {
+    if (p.wsqLanguageButtons.size() >= 10)
+      break;
+
+    auto entry = mtx::iso639::look_up(to_utf8(code));
+    auto tag   = entry && !entry->alpha_2_code.empty() ? Q(entry->alpha_2_code) : code;
+
+    auto button = new QToolButton{p.wsqLblLanguage->parentWidget()};
+    button->setObjectName(u"wsqLanguageButton"_s);
+    button->setCheckable(true);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setFocusPolicy(Qt::NoFocus);
+    button->setIcon(QIcon{Util::wsqLanguageFlag(tag, {18, 12}, devicePixelRatioF())});
+    button->setIconSize({18, 12});
+    button->setFixedSize(24, 18);
+    button->setToolTip(description);
+    button->setProperty("wsqLanguage", tag);
+    connect(button, &QToolButton::clicked, this, [this, tag]() {
+      changeTrackLanguage(tag, {});
+      wsqSyncTrackCard();
+    });
+
+    p.wsqLanguageRow->addWidget(button);
+    p.wsqLanguageButtons << button;
+  }
 }
 
 void
@@ -1275,6 +1371,16 @@ Tab::wsqSyncTrackCard() {
   }
 
   auto tracks = selectedTracks();
+
+  for (auto button : p.wsqLanguageButtons) {
+    auto language = mtx::bcp47::language_c::parse(to_utf8(button->property("wsqLanguage").toString())).get_language();
+    auto isSet    = !tracks.isEmpty();
+    for (auto const &track : tracks)
+      isSet = isSet && track->m_language.is_valid() && (track->m_language.get_language() == language);
+    button->setEnabled(p.ui->trackLanguage->isEnabled());
+    button->setChecked(isSet && button->isEnabled());
+  }
+
   if (tracks.isEmpty())
     p.wsqTrackSelected->setText(QY("no track selected"));
   else if (tracks.size() > 1)
@@ -1466,7 +1572,8 @@ Tab::wsqSetSplitTitle(bool on) {
   wsqRetranslateUi();
 
   if (on) {
-    p.wsqShortName->setFocus();
+    if (!p.wsqAutoSplit)   // don't take the cursor out of the title while it is being typed
+      p.wsqShortName->setFocus();
     if (!p.wsqShortName->text().isEmpty())
       wsqApplyShortFileName();
     return;
@@ -1475,7 +1582,85 @@ Tab::wsqSetSplitTitle(bool on) {
   // back to one field: the file is named after the title again
   QSignalBlocker blocker{p.wsqShortName};
   p.wsqShortName->clear();
+  if (!p.wsqAutoSplit)
+    wsqApplyShortFileName();
+}
+
+// a title longer than 200 characters opens the field for a shorter file name by itself; as long as
+// that field stays empty the file keeps the full, long name
+void
+Tab::wsqTitleLengthChanged() {
+  auto &p = *p_func();
+
+  if (!p.wsqLayout || !p.wsqSplitTitle)
+    return;
+
+  auto isLong = p.config.m_title.size() > s_longTitle;
+
+  // only when the limit is crossed, so closing the field by hand with "×" is respected
+  if (isLong && !p.wsqTitleWasLong && !p.wsqSplitTitle->isChecked()) {
+    p.wsqAutoSplit = true;
+    p.wsqSplitTitle->setChecked(true);
+    wsqFollowTitle();
+
+  } else if (p.wsqAutoSplit && wsqShortFileName().isEmpty()) {
+    // keeps following the title afterwards, too – it usually gets shorter or longer letter by letter
+    if (!isLong)
+      p.wsqSplitTitle->setChecked(false);
+    wsqFollowTitle();
+  }
+
+  // everything removed: the short name belonged to the previous file
+  if (p.config.m_title.isEmpty() && p.config.m_files.isEmpty() && p.wsqSplitTitle->isChecked()) {
+    p.wsqAutoSplit = true;
+    p.wsqSplitTitle->setChecked(false);
+    p.wsqAutoSplit = false;
+  }
+
+  p.wsqTitleWasLong = isLong;
+  wsqUpdateNameLength();
+}
+
+// names the file after the changed title unless the destination was edited by hand
+void
+Tab::wsqFollowTitle() {
+  auto &p      = *p_func();
+  auto current = p.ui->output->text().trimmed();
+
+  if (   current.isEmpty()
+      || p.config.m_title.trimmed().isEmpty()
+      || !Util::Settings::get().m_mergeSetDestinationFromTitle
+      || (QDir::toNativeSeparators(current) != QDir::toNativeSeparators(p.config.m_destinationAuto)))
+    return;
+
   wsqApplyShortFileName();
+}
+
+void
+Tab::wsqUpdateNameLength() {
+  auto &p = *p_func();
+
+  if (!p.wsqLayout || !p.wsqDestinationLabel)
+    return;
+
+  auto isSplit    = p.wsqSplitTitle && p.wsqSplitTitle->isChecked();
+  auto titleText  = isSplit ? QY("File title (metadata)") : QY("File title");
+  auto titleSize  = p.config.m_title.size();
+  if (titleSize > s_longTitle)
+    titleText += u" · "_s + QY("%1 characters").arg(titleSize);
+  p.wsqTitleLabel->setText(titleText);
+
+  auto output   = p.ui->output->text();
+  auto nameSize = output.size() - std::max(output.lastIndexOf(u'/'), output.lastIndexOf(u'\\')) - 1;
+  auto tooLong  = nameSize > s_maxFileNameSize;
+  auto text     = QY("Destination file").toHtmlEscaped();
+
+  if (tooLong)
+    text += u" · <span style=\"color:#ff6b6b\">%1</span>"_s.arg(QY("the name has %1 characters, Windows allows %2 – shorten it").arg(nameSize).arg(s_maxFileNameSize).toHtmlEscaped());
+  else if (nameSize > s_longTitle)
+    text += u" · "_s + QY("the name has %1 of %2 characters").arg(nameSize).arg(s_maxFileNameSize).toHtmlEscaped();
+
+  p.wsqDestinationLabel->setText(text);
 }
 
 QString
@@ -1510,11 +1695,8 @@ Tab::wsqApplyShortFileName() {
   if (dir.isEmpty())
     return;
 
-  static auto const s_extensions = QStringList{ u"mkv"_s, u"mka"_s, u"mks"_s, u"mk3d"_s, u"webm"_s };
-  auto suffix    = QFileInfo{current}.suffix();
-  auto extension = s_extensions.contains(suffix.toLower()) ? u"."_s + suffix : u"."_s + suggestOutputFileNameExtension();
-
-  auto result = QDir::toNativeSeparators(dir + u"/"_s + wsqDecorateBaseName(base) + extension);
+  // never suggests the name of an existing file, e.g. the source file itself
+  auto result = generateUniqueOutputFileName(wsqDecorateBaseName(base), QDir{dir});
   p.wsqLastFolderPrefix = wsqFolderPrefix();
 
   if (result == QDir::toNativeSeparators(current))
@@ -1547,10 +1729,75 @@ Tab::wsqTitleOnlyTarget()
 
 void
 Tab::wsqSaveTitleOnly() {
+  auto title = p_func()->ui->title->text();
+  auto args  = QStringList{ u"--edit"_s, u"info"_s };
+  if (title.isEmpty())
+    args << u"--delete"_s << u"title"_s;
+  else
+    args << u"--set"_s << u"title=%1"_s.arg(title);
+
+  auto fileName = QFileInfo{wsqTitleOnlyTarget()}.fileName();
+  wsqRunPropEdit(args, QY("Saving the title…"), QY("✕ The title could not be saved"), [fileName]() { return QY("✓ Title saved in %1").arg(fileName); });
+}
+
+bool
+Tab::wsqSourceHasChapters()
+  const {
   auto &p = *p_func();
 
+  if (wsqTitleOnlyTarget().isEmpty())
+    return false;
+
+  for (auto const &track : p.config.m_files.first()->m_tracks)
+    if (track->isChapters())
+      return true;
+
+  return false;
+}
+
+// deletes the chapters inside the source file itself (mkvpropedit), no multiplexing
+void
+Tab::wsqRemoveChapters() {
+  if (!wsqSourceHasChapters())
+    return;
+
   auto target = wsqTitleOnlyTarget();
-  if (target.isEmpty())
+
+  wsqRunPropEdit({ u"--chapters"_s, QString{} }, QY("Deleting the chapters…"), QY("✕ The chapters could not be deleted"), [this, target]() {
+    auto &p = *p_func();
+
+    // take them out of the track list, too – the source file doesn't have them anymore
+    if (wsqTitleOnlyTarget() == target) {
+      auto &fileTracks = p.config.m_files.first()->m_tracks;
+      auto gone        = QList<TrackPtr>{};
+      auto goneTracks  = QSet<Track *>{};
+
+      for (auto const &track : fileTracks)
+        if (track->isChapters()) {
+          gone       << track;
+          goneTracks << track.get();
+        }
+
+      p.tracksModel->removeTracks(goneTracks);
+      for (auto const &track : gone)
+        fileTracks.removeAll(track);
+
+      onTrackSelectionChanged();
+    }
+
+    return QY("✓ Chapters deleted from %1").arg(QFileInfo{target}.fileName());
+  });
+}
+
+void
+Tab::wsqRunPropEdit(QStringList const &actionArgs,
+                    QString const &workingText,
+                    QString const &failedText,
+                    std::function<QString()> const &onSuccess) {
+  auto &p     = *p_func();
+  auto target = wsqTitleOnlyTarget();
+
+  if (target.isEmpty() || p.wsqPropEditRunning)
     return;
 
   auto mkvpropedit = Util::Settings::exeWithPath(u"mkvpropedit"_s);
@@ -1559,33 +1806,30 @@ Tab::wsqSaveTitleOnly() {
     return;
   }
 
-  auto title = p.ui->title->text();
-  auto args  = QStringList{ QDir::toNativeSeparators(target), u"--edit"_s, u"info"_s };
-  if (title.isEmpty())
-    args << u"--delete"_s << u"title"_s;
-  else
-    args << u"--set"_s << u"title=%1"_s.arg(title);
-
+  p.wsqPropEditRunning = true;
   p.wsqSaveTitle->setEnabled(false);
+  p.wsqDeleteChapters->setEnabled(false);
   p.wsqMuxInfoLocked = true;
-  p.wsqMuxInfo->setText(QY("Saving the title…"));
+  p.wsqMuxInfo->setText(workingText);
 
   auto process = new QProcess{this};
   process->setProcessChannelMode(QProcess::MergedChannels);
 
-  connect(process, &QProcess::finished, this, [this, process, target](int exitCode, QProcess::ExitStatus status) {
+  connect(process, &QProcess::finished, this, [this, process, failedText, onSuccess](int exitCode, QProcess::ExitStatus status) {
     auto &p     = *p_func();
     auto output = QString::fromUtf8(process->readAll()).trimmed();
     process->deleteLater();
 
-    p.wsqSaveTitle->setEnabled(!wsqTitleOnlyTarget().isEmpty());
+    p.wsqPropEditRunning = false;
 
     if ((status == QProcess::NormalExit) && (exitCode == 0))
-      p.wsqMuxInfo->setText(QY("✓ Title saved in %1").arg(QFileInfo{target}.fileName()));
+      p.wsqMuxInfo->setText(onSuccess());
     else {
-      p.wsqMuxInfo->setText(QY("✕ The title could not be saved"));
-      Util::MessageBox::critical(this)->title(QY("Save title only")).text(output.isEmpty() ? QY("mkvpropedit failed.") : output).exec();
+      p.wsqMuxInfo->setText(failedText);
+      Util::MessageBox::critical(this)->title(failedText).text(output.isEmpty() ? QY("mkvpropedit failed.") : output).exec();
     }
+
+    wsqScheduleShelfRefresh();
 
     QTimer::singleShot(8000, this, [this]() {
       p_func()->wsqMuxInfoLocked = false;
@@ -1598,12 +1842,14 @@ Tab::wsqSaveTitleOnly() {
       return;
     auto &p = *p_func();
     process->deleteLater();
-    p.wsqMuxInfoLocked = false;
+    p.wsqPropEditRunning = false;
+    p.wsqMuxInfoLocked   = false;
     p.wsqSaveTitle->setEnabled(true);
+    p.wsqDeleteChapters->setEnabled(wsqSourceHasChapters());
     p.wsqMuxInfo->setText(QY("mkvpropedit could not be started."));
   });
 
-  process->start(mkvpropedit, args);
+  process->start(mkvpropedit, QStringList{ QDir::toNativeSeparators(target) } + actionArgs);
 }
 
 void
@@ -1617,18 +1863,19 @@ Tab::wsqRetranslateUi() {
   p.wsqTitleFromSource->setText(QY("Title = source name"));
   p.wsqSaveTitle->setText(QY("Save title only"));
   p.wsqSaveTitle->setToolTip(QY("Writes the \"File title\" into the source file itself (mkvpropedit) – no multiplexing, the file is changed in place."));
+  p.wsqDeleteChapters->setText(QY("Delete chapters"));
+  p.wsqDeleteChapters->setToolTip(QY("Deletes the chapters inside the source file itself (mkvpropedit) – no multiplexing, the file is changed in place."));
   p.wsqFolderToggle->setText(p.wsqFolderToggle->isChecked() ? QY("✓ Folder name in front") : QY("Folder name in front"));
   p.wsqFolderToggle->setToolTip(QY("Puts the name of the source file's folder in front of the destination file name: \"Folder Name - Title\". The setting is remembered."));
   p.wsqTitleFromSource->setToolTip(QY("Uses the name of the first source file (without extension) as the file title."));
   p.wsqClearTitle->setText(QY("Clear"));
-  p.wsqTitleLabel->setText(p.wsqSplitTitle && p.wsqSplitTitle->isChecked() ? QY("File title (metadata)") : QY("File title"));
   p.wsqShortNameLabel->setText(QY("File name (shorter title)"));
-  p.wsqShortName->setPlaceholderText(QY("Paste a shorter title for the file name…"));
+  p.wsqShortName->setPlaceholderText(QY("Paste a shorter title – empty = the full title names the file"));
   p.wsqSplitTitle->setText(p.wsqSplitTitle->isChecked() ? u"×"_s : u"+"_s);
   p.wsqSplitTitle->setToolTip(p.wsqSplitTitle->isChecked()
                               ? QY("Back to one field – the file is named after the title again.")
                               : QY("Splits the field: the full title goes into the metadata, a shorter title on the right names the file (with '' ꞉ ？, the folder name and [S]/[Sv])."));
-  p.wsqDestinationLabel->setText(QY("Destination file"));
+  wsqUpdateNameLength();
   p.wsqFolderLabel->setText(QY("Folder:"));
   p.wsqChangeFolder->setText(QY("Change folder…"));
   p.wsqShowAttachments->setText(QY("Details…"));
@@ -1704,7 +1951,6 @@ Tab::wsqRefreshShelf() {
 
     auto tile = new QFrame{p.wsqTilesContainer};
     tile->setObjectName(u"wsqTile"_s);
-    tile->setFixedSize(250, 122);
     tile->setCursor(Qt::PointingHandCursor);
     tile->setToolTip(QDir::toNativeSeparators(attachment->m_fileName));
 
@@ -1713,9 +1959,11 @@ Tab::wsqRefreshShelf() {
     tileLayout->setSpacing(10);
 
     auto thumb = new QLabel{tile};
-    thumb->setFixedSize(s_thumbSize);
-    thumb->setPixmap(wsqThumbnailFor(attachment->m_fileName, attachment->m_MIMEType, s_thumbSize));
-    tileLayout->addWidget(thumb, 0, Qt::AlignTop);
+    auto pixmap = wsqThumbnailFor(attachment->m_fileName, attachment->m_MIMEType, s_thumbMaxSize, s_thumbSize);
+    thumb->setPixmap(pixmap);
+    thumb->setFixedSize(pixmap.deviceIndependentSize().toSize());
+    tile->setFixedSize(186 + thumb->width(), 122);
+    tileLayout->addWidget(thumb, 0, Qt::AlignVCenter);
 
     auto textLayout = new QVBoxLayout;
     textLayout->setSpacing(2);
@@ -1782,7 +2030,11 @@ Tab::wsqRefreshShelf() {
         continue;
       p.wsqNewestFile = entry.absoluteFilePath();
 
-      p.wsqNewestTile->setIcon(QIcon{wsqThumbnailFor(p.wsqNewestFile, {}, s_newestThumbSize)});
+      auto pixmap   = wsqThumbnailFor(p.wsqNewestFile, {}, s_newestMaxSize, s_newestThumbSize);
+      auto iconSize = pixmap.deviceIndependentSize().toSize();
+      p.wsqNewestTile->setIcon(QIcon{pixmap});
+      p.wsqNewestTile->setIconSize(iconSize);
+      p.wsqNewestTile->setFixedSize(198 + iconSize.width(), 122);
       p.wsqNewestTile->setText(u"%1\n%2\n%3 · %4"_s
                                .arg(QY("+ Newest from folder"))
                                .arg(p.wsqNewestTile->fontMetrics().elidedText(entry.fileName(), Qt::ElideMiddle, 150))
@@ -1796,6 +2048,7 @@ Tab::wsqRefreshShelf() {
   p.wsqNewestTile->setEnabled(!p.wsqNewestFile.isEmpty());
   if (p.wsqNewestFile.isEmpty()) {
     p.wsqNewestTile->setIcon({});
+    p.wsqNewestTile->setFixedSize(250, 122);
     p.wsqNewestTile->setText(folderExists ? QY("+ Newest from folder\n(no new files)") : QY("+ Newest from folder\n(choose a folder first)"));
     p.wsqNewestTile->setToolTip({});
   }
@@ -1817,7 +2070,6 @@ Tab::wsqRefreshShelf() {
     auto image = wsqExtractedSourceAttachment(*attachedFile);
     auto tile  = new QFrame{p.wsqTilesContainer};
     tile->setObjectName(u"wsqSourceTile"_s);
-    tile->setFixedSize(250, 122);
     tile->setToolTip(QY("Attachment inside the source file %1").arg(QDir::toNativeSeparators(attachedFile->m_file->m_fileName)));
 
     auto tileLayout = new QHBoxLayout{tile};
@@ -1825,10 +2077,12 @@ Tab::wsqRefreshShelf() {
     tileLayout->setSpacing(10);
 
     auto thumb = new QLabel{tile};
-    thumb->setFixedSize(s_thumbSize);
-    thumb->setPixmap(image.isEmpty() ? placeholderThumbnail(u"…"_s, s_thumbSize, dark ? QColor{u"#232836"_s} : QColor{u"#e3e7ef"_s}, dark ? QColor{u"#d3d8e0"_s} : QColor{u"#3a4050"_s}, devicePixelRatioF(), false)
-                                     : wsqThumbnailFor(image, attachedFile->m_codec, s_thumbSize));
-    tileLayout->addWidget(thumb, 0, Qt::AlignTop);
+    auto pixmap = image.isEmpty() ? placeholderThumbnail(u"…"_s, s_thumbSize, dark ? QColor{u"#232836"_s} : QColor{u"#e3e7ef"_s}, dark ? QColor{u"#d3d8e0"_s} : QColor{u"#3a4050"_s}, devicePixelRatioF(), false)
+                                  : wsqThumbnailFor(image, attachedFile->m_codec, s_thumbMaxSize, s_thumbSize);
+    thumb->setPixmap(pixmap);
+    thumb->setFixedSize(pixmap.deviceIndependentSize().toSize());
+    tile->setFixedSize(186 + thumb->width(), 122);
+    tileLayout->addWidget(thumb, 0, Qt::AlignVCenter);
 
     auto textLayout = new QVBoxLayout;
     textLayout->setSpacing(2);
@@ -1881,7 +2135,8 @@ Tab::wsqRefreshShelf() {
 
   if (!p.wsqMuxInfoLocked)
     p.wsqMuxInfo->setText(p.config.m_files.isEmpty() ? QY("Add source files to begin") : QY("%1 of %2 tracks · %3 attachments").arg(numEnabled).arg(numTracks).arg(attachments.size()));
-  p.wsqSaveTitle->setEnabled(!wsqTitleOnlyTarget().isEmpty());
+  p.wsqSaveTitle->setEnabled(!p.wsqPropEditRunning && !wsqTitleOnlyTarget().isEmpty());
+  p.wsqDeleteChapters->setEnabled(!p.wsqPropEditRunning && wsqSourceHasChapters());
 
   Q_UNUSED(dark);
 }

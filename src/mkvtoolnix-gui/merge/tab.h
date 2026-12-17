@@ -283,7 +283,7 @@ protected:
   void wsqChooseAttachmentsFolder();
   void wsqSetAttachmentsFolder(QString const &folder);
   QString wsqAttachmentsFolder() const;
-  QPixmap wsqThumbnailFor(QString const &fileName, QString const &mimeType, QSize const &size);
+  QPixmap wsqThumbnailFor(QString const &fileName, QString const &mimeType, QSize const &maxSize, QSize const &placeholderSize);
   bool wsqHandleTileEvent(QObject *watched, QEvent *event);
 
   virtual bool eventFilter(QObject *watched, QEvent *event) override;
@@ -367,6 +367,13 @@ protected:
   void wsqRedecorateDestination(bool stripOldPrefix);
   QString wsqTitleOnlyTarget() const;
   void wsqSaveTitleOnly();
+  void wsqRemoveChapters();
+  bool wsqSourceHasChapters() const;
+  void wsqRunPropEdit(QStringList const &actionArgs, QString const &workingText, QString const &failedText, std::function<QString()> const &onSuccess);
+  void wsqTitleLengthChanged();
+  void wsqFollowTitle();
+  void wsqUpdateNameLength();
+  void wsqRebuildLanguageButtons();
   void wsqSetSplitTitle(bool on);
   QString wsqShortFileName() const;
   void wsqApplyShortFileName();

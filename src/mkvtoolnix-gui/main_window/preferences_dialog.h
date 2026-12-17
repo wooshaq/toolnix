@@ -2,6 +2,8 @@
 
 #include "common/common_pch.h"
 
+#include <functional>
+
 #include <QDialog>
 
 #include "mkvtoolnix-gui/util/settings.h"
@@ -32,6 +34,7 @@ public:
     DefaultValues,
     DeriveTrackLanguage,
     Output,
+    WsQMarkers,        // WsQ: markers after the code in the destination file name
     EnablingTracks,
     Playlists,
     Info,
@@ -49,6 +52,7 @@ protected:
   // UI stuff:
   std::unique_ptr<Ui::PreferencesDialog> ui;
   Util::Settings &m_cfg;
+  std::function<void()> m_wsqSaveMarkerRules;
   QString const m_previousUiLocale, m_previousUiFontFamily;
   int const m_previousUiFontPointSize;
   bool const m_previousDisableToolTips;

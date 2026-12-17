@@ -89,6 +89,12 @@ class TabPrivate {
   QLineEdit *wsqShortName{};          // WsQ: optional shorter title used only for the destination file name
   QLabel *wsqShortNameLabel{};
   QPushButton *wsqSplitTitle{};
+  bool wsqTitleWasLong{}, wsqAutoSplit{};   // WsQ: "+" switched on by a title longer than 200 characters
+  QHBoxLayout *wsqLanguageRow{};
+  QList<QToolButton *> wsqLanguageButtons;
+  QPushButton *wsqDeleteChapters{};
+  QTimer *wsqDeleteChaptersTimer{};         // WsQ: second click within a few seconds confirms
+  bool wsqPropEditRunning{};
 
   debugging_option_c debugTrackModel{"track_model"};
 

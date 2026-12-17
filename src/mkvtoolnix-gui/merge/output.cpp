@@ -373,6 +373,7 @@ Tab::setupSplitModeLabelAndToolTips() {
 void
 Tab::onTitleChanged(QString newValue) {
   p_func()->config.m_title = newValue;
+  wsqTitleLengthChanged();
   MainWindow::get()->mergeTool()->enableMenuActions();
 }
 
