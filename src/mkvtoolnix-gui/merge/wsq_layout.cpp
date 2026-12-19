@@ -44,6 +44,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include "common/id_info.h"
 #include "common/iso639.h"
 #include "common/qt.h"
 #include "common/strings/formatting.h"
@@ -1881,7 +1882,8 @@ Tab::wsqQuickSaveArgs(QStringList &args)
   if (p.config.m_splitMode != MuxConfig::DoNotSplit)
     return QY("Splitting needs multiplexing.");
 
-  if (!p.config.m_segmentInfo.isEmpty() || !p.config.m_additionalOptions.isEmpty())
+  // additional options equal to the defaults from the preferences only matter for multiplexing
+  if (!p.config.m_segmentInfo.isEmpty() || (p.config.m_additionalOptions.trimmed() != Util::Settings::get().m_defaultAdditionalMergeOptions.trimmed()))
     return QY("The options on the \"Output\" tab need multiplexing.");
 
   auto const &file = *p.config.m_files.first();
@@ -1927,18 +1929,27 @@ Tab::wsqQuickSaveArgs(QStringList &args)
     if (!track->isRegular())
       continue;
 
-    auto name = track->m_name.isEmpty() ? QY("track %1").arg(track->m_id) : track->m_name;
+    auto name = track->m_name.isEmpty() ? u"%1 (ID %2)"_s.arg(track->m_codec).arg(track->m_id) : track->m_name;
 
     if (!track->m_muxThis)
       return QY("Removing a track (%1) needs multiplexing.").arg(name);
 
+    // display dimensions and cropping are pre-filled from the file itself – only a change counts
+    auto fileDisplay   = track->m_properties.value(Q(mtx::id::display_dimensions)).toString();
+    auto display       = (track->m_displayWidth.isEmpty() || track->m_displayHeight.isEmpty()) ? QString{} : u"%1x%2"_s.arg(track->m_displayWidth).arg(track->m_displayHeight);
+    auto displayChange = !track->m_setAspectRatio && !display.isEmpty() && (display != fileDisplay);
+    auto cropChanged   = track->m_cropping.trimmed() != track->m_properties.value(Q(mtx::id::cropping)).toString().trimmed();
+
     if (!track->m_delay.isEmpty() || !track->m_stretchBy.isEmpty() || !track->m_defaultDuration.isEmpty() || !track->m_timestamps.isEmpty()
-        || !track->m_aspectRatio.isEmpty() || !track->m_displayWidth.isEmpty() || !track->m_displayHeight.isEmpty() || !track->m_cropping.isEmpty()
-        || !track->m_additionalOptions.isEmpty() || (track->m_compression != TrackCompression::Default) || track->m_fixBitstreamTimingInfo
-        || track->m_reduceAudioToCore || track->m_removeDialogNormalizationGain)
+        || (track->m_setAspectRatio && !track->m_aspectRatio.isEmpty()) || cropChanged
+        || !track->m_additionalOptions.trimmed().isEmpty() || (track->m_compression == TrackCompression::Zlib) || track->m_fixBitstreamTimingInfo
+        || track->m_reduceAudioToCore)
       return QY("The timing or picture settings of %1 need multiplexing.").arg(name);
 
     args << u"--edit"_s << selectorFor(track->m_id);
+
+    if (displayChange)
+      args << u"--set"_s << u"display-width=%1"_s.arg(track->m_displayWidth) << u"--set"_s << u"display-height=%1"_s.arg(track->m_displayHeight);
 
     if (track->m_language.is_valid())
       args << u"--set"_s << u"language=%1"_s.arg(Q(track->m_language.format()));

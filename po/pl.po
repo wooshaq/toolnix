@@ -18963,9 +18963,6 @@ msgstr "Dzielenie pliku wymaga multipleksowania."
 msgid "The options on the \"Output\" tab need multiplexing."
 msgstr "Opcje z karty „Wyjście” wymagają multipleksowania."
 
-msgid "track %1"
-msgstr "ścieżka %1"
-
 msgid "Removing a track (%1) needs multiplexing."
 msgstr "Usunięcie ścieżki (%1) wymaga multipleksowania."
 
