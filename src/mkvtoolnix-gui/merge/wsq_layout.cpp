@@ -2058,6 +2058,7 @@ Tab::wsqQuickSave() {
     return;
 
   updateConfigFromControlValues();
+  setOutputFileNameMaybe();   // same as "Start multiplexing": the destination follows the title unless edited by hand
 
   auto args    = QStringList{};
   auto blocker = wsqQuickSaveArgs(args);
