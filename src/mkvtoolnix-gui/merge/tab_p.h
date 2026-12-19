@@ -95,6 +95,7 @@ class TabPrivate {
   QPushButton *wsqDeleteChapters{};
   QTimer *wsqDeleteChaptersTimer{};         // WsQ: second click within a few seconds confirms
   bool wsqPropEditRunning{};
+  QPushButton *wsqQuickSave{};              // WsQ: covers, track languages/names/flags and title in place + rename, no multiplexing
 
   debugging_option_c debugTrackModel{"track_model"};
 

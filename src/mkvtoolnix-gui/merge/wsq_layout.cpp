@@ -23,6 +23,7 @@
 #include <QHelpEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QFrame>
@@ -628,6 +629,11 @@ Tab::wsqApplyStyleSheet() {
     "QToolButton#startMuxing::menu-button { border-left: 1px solid rgba(0,0,0,60); width: 34px;"
     "  border-top-right-radius: 11px; border-bottom-right-radius: 11px; }"
     "QToolButton#startMuxing::menu-button:hover { background: %15; }"
+    "QPushButton#wsqQuickSave { background: %9; color: %7; border: 1.5px solid %13; border-radius: 11px;"
+    "  font-size: 14px; font-weight: 600; padding: 8px 18px; min-height: 22px; }"
+    "QPushButton#wsqQuickSave:hover { background: %12; }"
+    "QPushButton#wsqQuickSave:pressed { border-color: %15; }"
+    "QPushButton#wsqQuickSave:disabled { background: transparent; color: %8; border-color: %2; }"
     "QWidget[wsqCard=\"true\"] { background: %1; border: 1px solid %2; border-radius: 12px; }"
     "QLabel[wsqSection=\"true\"] { color: %8; font-weight: 600; letter-spacing: 1px; background: transparent; border: none; }"
     "QTreeView#tracks, QTreeView#files { background: transparent; border: none; selection-background-color: transparent; outline: 0; }"
@@ -1022,6 +1028,12 @@ Tab::setupWsQLayout() {
   p.ui->startMuxing->show();
   muxLayout->addWidget(p.ui->startMuxing);
 
+  p.wsqQuickSave = new QPushButton{muxCard};
+  p.wsqQuickSave->setObjectName(u"wsqQuickSave"_s);
+  p.wsqQuickSave->setCursor(Qt::PointingHandCursor);
+  p.wsqQuickSave->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  muxLayout->addWidget(p.wsqQuickSave);
+
   p.wsqSaveTitle = new QPushButton{muxCard};
   p.wsqSaveTitle->setObjectName(u"wsqPillButton"_s);
   p.wsqSaveTitle->setCursor(Qt::PointingHandCursor);
@@ -1049,6 +1061,7 @@ Tab::setupWsQLayout() {
   muxLayout->addStretch(1);
 
   connect(p.wsqSaveTitle, &QPushButton::clicked, this, &Tab::wsqSaveTitleOnly);
+  connect(p.wsqQuickSave, &QPushButton::clicked, this, &Tab::wsqQuickSave);
   connect(p.wsqDeleteChaptersTimer, &QTimer::timeout, this, [this]() { p_func()->wsqDeleteChapters->setText(QY("Delete chapters")); });
   connect(p.wsqDeleteChapters, &QPushButton::clicked, this, [this]() {
     auto &p = *p_func();
@@ -1809,6 +1822,7 @@ Tab::wsqRunPropEdit(QStringList const &actionArgs,
   p.wsqPropEditRunning = true;
   p.wsqSaveTitle->setEnabled(false);
   p.wsqDeleteChapters->setEnabled(false);
+  p.wsqQuickSave->setEnabled(false);
   p.wsqMuxInfoLocked = true;
   p.wsqMuxInfo->setText(workingText);
 
@@ -1846,10 +1860,232 @@ Tab::wsqRunPropEdit(QStringList const &actionArgs,
     p.wsqMuxInfoLocked   = false;
     p.wsqSaveTitle->setEnabled(true);
     p.wsqDeleteChapters->setEnabled(wsqSourceHasChapters());
+    p.wsqQuickSave->setEnabled(true);
     p.wsqMuxInfo->setText(QY("mkvpropedit could not be started."));
   });
 
   process->start(mkvpropedit, QStringList{ QDir::toNativeSeparators(target) } + actionArgs);
+}
+
+// ── WsQ: quick save – everything that mkvpropedit can change in place, then rename ─────────────
+
+// fills "args" with the mkvpropedit options; returns why it needs a real multiplexing run (empty = OK)
+QString
+Tab::wsqQuickSaveArgs(QStringList &args)
+  const {
+  auto &p = *p_func();
+
+  if (wsqTitleOnlyTarget().isEmpty())
+    return QY("Quick save works with exactly one Matroska source file.");
+
+  if (p.config.m_splitMode != MuxConfig::DoNotSplit)
+    return QY("Splitting needs multiplexing.");
+
+  if (!p.config.m_segmentInfo.isEmpty() || !p.config.m_additionalOptions.isEmpty())
+    return QY("The options on the \"Output\" tab need multiplexing.");
+
+  auto const &file = *p.config.m_files.first();
+
+  // track:@<number> – the track number inside the file; the ID order is the fallback
+  auto selectorFor = [&file](int64_t id) -> QString {
+    for (auto const &track : file.m_tracks)
+      if (track->isRegular() && (track->m_id == id)) {
+        auto number = track->m_properties.value(u"number"_s).toULongLong();
+        if (number)
+          return u"track:@%1"_s.arg(number);
+      }
+    return u"track:%1"_s.arg(id + 1);
+  };
+
+  auto title = p.ui->title->text();
+  args << u"--edit"_s << u"info"_s;
+  if (title.isEmpty())
+    args << u"--delete"_s << u"title"_s;
+  else
+    args << u"--set"_s << u"title=%1"_s.arg(title);
+
+  auto deleteChapters = false;
+
+  for (auto const &track : file.m_tracks) {
+    if (track->isChapters()) {
+      deleteChapters = !track->m_muxThis;
+      continue;
+    }
+
+    if (track->isGlobalTags()) {
+      if (!track->m_muxThis)
+        args << u"--tags"_s << u"global:"_s;
+      continue;
+    }
+
+    if (track->isTags()) {
+      if (!track->m_muxThis)
+        args << u"--tags"_s << u"%1:"_s.arg(selectorFor(track->m_id));
+      continue;
+    }
+
+    if (!track->isRegular())
+      continue;
+
+    auto name = track->m_name.isEmpty() ? QY("track %1").arg(track->m_id) : track->m_name;
+
+    if (!track->m_muxThis)
+      return QY("Removing a track (%1) needs multiplexing.").arg(name);
+
+    if (!track->m_delay.isEmpty() || !track->m_stretchBy.isEmpty() || !track->m_defaultDuration.isEmpty() || !track->m_timestamps.isEmpty()
+        || !track->m_aspectRatio.isEmpty() || !track->m_displayWidth.isEmpty() || !track->m_displayHeight.isEmpty() || !track->m_cropping.isEmpty()
+        || !track->m_additionalOptions.isEmpty() || (track->m_compression != TrackCompression::Default) || track->m_fixBitstreamTimingInfo
+        || track->m_reduceAudioToCore || track->m_removeDialogNormalizationGain)
+      return QY("The timing or picture settings of %1 need multiplexing.").arg(name);
+
+    args << u"--edit"_s << selectorFor(track->m_id);
+
+    if (track->m_language.is_valid())
+      args << u"--set"_s << u"language=%1"_s.arg(Q(track->m_language.format()));
+
+    if (!track->m_name.isEmpty())
+      args << u"--set"_s << u"name=%1"_s.arg(track->m_name);
+    else if (track->m_nameWasPresent)
+      args << u"--delete"_s << u"name"_s;
+
+    auto flag = [&args](QString const &property, bool value) {
+      args << u"--set"_s << u"%1=%2"_s.arg(property).arg(value ? 1 : 0);
+    };
+
+    if (track->m_defaultTrackFlagWasSet != track->m_defaultTrackFlag)
+      flag(u"flag-default"_s,           track->m_defaultTrackFlag);
+    if (track->m_forcedTrackFlagWasSet != !!track->m_forcedTrackFlag)
+      flag(u"flag-forced"_s,            track->m_forcedTrackFlag == 1);
+    if (track->m_trackEnabledFlagWasSet != !!track->m_trackEnabledFlag)
+      flag(u"flag-enabled"_s,           track->m_trackEnabledFlag == 1);
+    if (track->m_hearingImpairedFlagWasSet != track->m_hearingImpairedFlag)
+      flag(u"flag-hearing-impaired"_s,  track->m_hearingImpairedFlag);
+    if (track->m_visualImpairedFlagWasSet != track->m_visualImpairedFlag)
+      flag(u"flag-visual-impaired"_s,   track->m_visualImpairedFlag);
+    if (track->m_textDescriptionsFlagWasSet != track->m_textDescriptionsFlag)
+      flag(u"flag-text-descriptions"_s, track->m_textDescriptionsFlag);
+    if (track->m_originalFlagWasSet != track->m_originalFlag)
+      flag(u"flag-original"_s,          track->m_originalFlag);
+    if (track->m_commentaryFlagWasSet != track->m_commentaryFlag)
+      flag(u"flag-commentary"_s,        track->m_commentaryFlag);
+
+    if (!track->m_tags.isEmpty())
+      args << u"--tags"_s << u"%1:%2"_s.arg(selectorFor(track->m_id)).arg(QDir::toNativeSeparators(track->m_tags));
+  }
+
+  if (!p.config.m_chapters.isEmpty())
+    args << u"--chapters"_s << QDir::toNativeSeparators(p.config.m_chapters);
+  else if (deleteChapters)
+    args << u"--chapters"_s << QString{};
+
+  if (!p.config.m_globalTags.isEmpty())
+    args << u"--tags"_s << u"global:%1"_s.arg(QDir::toNativeSeparators(p.config.m_globalTags));
+
+  // attachments already inside the file that were switched off
+  for (auto const &attachedFile : file.m_attachedFiles)
+    if (!attachedFile->m_muxThis) {
+      auto uid = attachedFile->m_properties.value(u"uid"_s).toULongLong();
+      args << u"--delete-attachment"_s << (uid ? u"=%1"_s.arg(uid) : QString::number(attachedFile->m_id));
+    }
+
+  // new attachments (covers, …)
+  for (auto const &attachment : p.attachmentsModel->attachments()) {
+    if (!attachment->m_name.isEmpty())
+      args << u"--attachment-name"_s << attachment->m_name;
+    if (!attachment->m_MIMEType.isEmpty())
+      args << u"--attachment-mime-type"_s << attachment->m_MIMEType;
+    if (!attachment->m_description.isEmpty())
+      args << u"--attachment-description"_s << attachment->m_description;
+    args << u"--add-attachment"_s << QDir::toNativeSeparators(attachment->m_fileName);
+  }
+
+  return {};
+}
+
+// the name the source file gets after a quick save; empty = keep the current name
+QString
+Tab::wsqQuickSaveDestination()
+  const {
+  auto &p     = *p_func();
+  auto source = QFileInfo{wsqTitleOnlyTarget()};
+  auto dest   = p.ui->output->text().trimmed();
+
+  if (dest.isEmpty() || source.filePath().isEmpty())
+    return {};
+
+  auto destInfo = QFileInfo{dest};
+  if (destInfo.isRelative())
+    destInfo = QFileInfo{source.absoluteDir(), dest};
+
+  auto same = [](QFileInfo const &a, QFileInfo const &b) {
+    return QDir::toNativeSeparators(a.absoluteFilePath()).compare(QDir::toNativeSeparators(b.absoluteFilePath()), Qt::CaseInsensitive) == 0;
+  };
+
+  if (same(destInfo, source))
+    return {};
+
+  // the generated name got " (1)" only because the source file itself has that name
+  auto suffix = p.config.m_destinationUniquenessSuffix;
+  if (!suffix.isEmpty() && destInfo.completeBaseName().endsWith(suffix)) {
+    auto base     = destInfo.completeBaseName();
+    base.chop(suffix.length());
+    auto stripped = QFileInfo{destInfo.absoluteDir(), u"%1.%2"_s.arg(base).arg(destInfo.suffix())};
+    if (same(stripped, source))
+      return {};
+    if (!stripped.exists())
+      destInfo = stripped;
+  }
+
+  return QDir::toNativeSeparators(destInfo.absoluteFilePath());
+}
+
+void
+Tab::wsqQuickSave() {
+  auto &p = *p_func();
+
+  if (p.wsqPropEditRunning)
+    return;
+
+  updateConfigFromControlValues();
+
+  auto args    = QStringList{};
+  auto blocker = wsqQuickSaveArgs(args);
+  if (!blocker.isEmpty()) {
+    Util::MessageBox::warning(this)->title(QY("Quick save is not possible")).text(u"%1\n\n%2"_s.arg(blocker).arg(QY("Use \"Start multiplexing\" for this file."))).exec();
+    return;
+  }
+
+  auto source      = wsqTitleOnlyTarget();
+  auto destination = wsqQuickSaveDestination();
+
+  if (!destination.isEmpty() && QFileInfo::exists(destination)) {
+    Util::MessageBox::warning(this)->title(QY("Quick save is not possible")).text(QY("The file %1 already exists.").arg(destination)).exec();
+    return;
+  }
+
+  if (!destination.isEmpty() && !QDir{}.mkpath(QFileInfo{destination}.absolutePath())) {
+    Util::MessageBox::warning(this)->title(QY("Quick save is not possible")).text(QY("The folder %1 could not be created.").arg(QFileInfo{destination}.absolutePath())).exec();
+    return;
+  }
+
+  wsqRunPropEdit(args, QY("Saving…"), QY("✕ The file could not be saved"), [this, source, destination]() {
+    auto finalName = source;
+
+    if (!destination.isEmpty()) {
+      if (QFile::rename(source, destination))
+        finalName = destination;
+      else
+        Util::MessageBox::warning(this)->title(QY("Renaming failed"))
+          .text(QY("The changes were saved in %1, but the file could not be renamed to %2.").arg(QDir::toNativeSeparators(source)).arg(destination))
+          .exec();
+    }
+
+    // everything is inside the file now – empty the tab for the next one
+    onRemoveAllAttachments();
+    onRemoveAllFiles();
+
+    return QY("✓ Saved: %1").arg(QFileInfo{finalName}.fileName());
+  });
 }
 
 void
@@ -1861,6 +2097,8 @@ Tab::wsqRetranslateUi() {
 
   p.wsqOutputTitle->setText(QY("DESTINATION FILE"));
   p.wsqTitleFromSource->setText(QY("Title = source name"));
+  p.wsqQuickSave->setText(QY("Quick save"));
+  p.wsqQuickSave->setToolTip(QY("Saves covers, track languages, names and flags and the title directly in the source file (mkvpropedit) – no multiplexing – and renames it to the destination file name. The file is changed in place, no copy is kept."));
   p.wsqSaveTitle->setText(QY("Save title only"));
   p.wsqSaveTitle->setToolTip(QY("Writes the \"File title\" into the source file itself (mkvpropedit) – no multiplexing, the file is changed in place."));
   p.wsqDeleteChapters->setText(QY("Delete chapters"));
@@ -2137,6 +2375,7 @@ Tab::wsqRefreshShelf() {
     p.wsqMuxInfo->setText(p.config.m_files.isEmpty() ? QY("Add source files to begin") : QY("%1 of %2 tracks · %3 attachments").arg(numEnabled).arg(numTracks).arg(attachments.size()));
   p.wsqSaveTitle->setEnabled(!p.wsqPropEditRunning && !wsqTitleOnlyTarget().isEmpty());
   p.wsqDeleteChapters->setEnabled(!p.wsqPropEditRunning && wsqSourceHasChapters());
+  p.wsqQuickSave->setEnabled(!p.wsqPropEditRunning && !wsqTitleOnlyTarget().isEmpty());
 
   Q_UNUSED(dark);
 }

@@ -18950,3 +18950,54 @@ msgstr "np. [U]"
 
 msgid "Remove this rule"
 msgstr "Usuń tę regułę"
+
+msgid "Quick save is not possible"
+msgstr "Szybki zapis jest niemożliwy"
+
+msgid "Quick save works with exactly one Matroska source file."
+msgstr "Szybki zapis działa tylko z jednym źródłowym plikiem Matroska."
+
+msgid "Splitting needs multiplexing."
+msgstr "Dzielenie pliku wymaga multipleksowania."
+
+msgid "The options on the \"Output\" tab need multiplexing."
+msgstr "Opcje z karty „Wyjście” wymagają multipleksowania."
+
+msgid "track %1"
+msgstr "ścieżka %1"
+
+msgid "Removing a track (%1) needs multiplexing."
+msgstr "Usunięcie ścieżki (%1) wymaga multipleksowania."
+
+msgid "The timing or picture settings of %1 need multiplexing."
+msgstr "Ustawienia czasu lub obrazu ścieżki %1 wymagają multipleksowania."
+
+msgid "Use \"Start multiplexing\" for this file."
+msgstr "Dla tego pliku użyj „Rozpocznij multipleksowanie”."
+
+msgid "The file %1 already exists."
+msgstr "Plik %1 już istnieje."
+
+msgid "The folder %1 could not be created."
+msgstr "Nie udało się utworzyć folderu %1."
+
+msgid "Saving…"
+msgstr "Zapisywanie…"
+
+msgid "✕ The file could not be saved"
+msgstr "✕ Nie udało się zapisać pliku"
+
+msgid "Renaming failed"
+msgstr "Nie udało się zmienić nazwy"
+
+msgid "The changes were saved in %1, but the file could not be renamed to %2."
+msgstr "Zmiany zapisano w %1, ale nie udało się zmienić nazwy pliku na %2."
+
+msgid "✓ Saved: %1"
+msgstr "✓ Zapisano: %1"
+
+msgid "Quick save"
+msgstr "Szybki zapis"
+
+msgid "Saves covers, track languages, names and flags and the title directly in the source file (mkvpropedit) – no multiplexing – and renames it to the destination file name. The file is changed in place, no copy is kept."
+msgstr "Zapisuje okładki, języki, nazwy i flagi ścieżek oraz tytuł bezpośrednio w pliku źródłowym (mkvpropedit) – bez multipleksowania – i zmienia jego nazwę na nazwę pliku docelowego. Plik jest zmieniany w miejscu, kopia nie zostaje."

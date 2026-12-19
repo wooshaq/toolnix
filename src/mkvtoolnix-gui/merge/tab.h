@@ -369,6 +369,9 @@ protected:
   void wsqSaveTitleOnly();
   void wsqRemoveChapters();
   bool wsqSourceHasChapters() const;
+  QString wsqQuickSaveArgs(QStringList &args) const;
+  QString wsqQuickSaveDestination() const;
+  void wsqQuickSave();
   void wsqRunPropEdit(QStringList const &actionArgs, QString const &workingText, QString const &failedText, std::function<QString()> const &onSuccess);
   void wsqTitleLengthChanged();
   void wsqFollowTitle();
