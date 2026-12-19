@@ -372,6 +372,7 @@ protected:
   QString wsqQuickSaveArgs(QStringList &args) const;
   QString wsqQuickSaveDestination() const;
   void wsqQuickSave();
+  void wsqSetMuxLocked(bool locked);
   void wsqRunPropEdit(QStringList const &actionArgs, QString const &workingText, QString const &failedText, std::function<QString()> const &onSuccess);
   void wsqTitleLengthChanged();
   void wsqFollowTitle();

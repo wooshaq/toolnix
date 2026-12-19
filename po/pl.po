@@ -18998,3 +18998,15 @@ msgstr "Szybki zapis"
 
 msgid "Saves covers, track languages, names and flags and the title directly in the source file (mkvpropedit) – no multiplexing – and renames it to the destination file name. The file is changed in place, no copy is kept."
 msgstr "Zapisuje okładki, języki, nazwy i flagi ścieżek oraz tytuł bezpośrednio w pliku źródłowym (mkvpropedit) – bez multipleksowania – i zmienia jego nazwę na nazwę pliku docelowego. Plik jest zmieniany w miejscu, kopia nie zostaje."
+
+msgid "Multiplexing – click to show the job output"
+msgstr "Multipleksowanie – kliknij, aby zobaczyć wynik zadania"
+
+msgid "Multiplexing finished – click to hide"
+msgstr "Multipleksowanie zakończone – kliknij, aby ukryć"
+
+msgid "Multiplexing failed – click to show the job output"
+msgstr "Multipleksowanie nie powiodło się – kliknij, aby zobaczyć wynik zadania"
+
+msgid "Multiplexing is running – the button is available again once it has finished."
+msgstr "Trwa multipleksowanie – przycisk będzie znowu dostępny po jego zakończeniu."

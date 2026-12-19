@@ -5,6 +5,7 @@
 #include "common/list_utils.h"
 #include "common/qt.h"
 #include "mkvtoolnix-gui/jobs/job.h"
+#include "mkvtoolnix-gui/jobs/model.h"
 #include "mkvtoolnix-gui/jobs/mux_job.h"
 #include "mkvtoolnix-gui/jobs/tool.h"
 #include "mkvtoolnix-gui/main_window/main_window.h"
@@ -579,6 +580,10 @@ Tab::addToJobQueue(bool startNow,
                    std::optional<Util::Settings::ClearMergeSettingsAction> clearSettings) {
   auto &p = *p_func();
 
+  // WsQ: repeated clicks must not queue the same file again while its job is still pending or running
+  if (p.wsqJobActive)
+    return;
+
   updateConfigFromControlValues();
   setOutputFileNameMaybe();
   ensureAtLeastOneTrackEnabledMaybe();
@@ -625,6 +630,23 @@ Tab::addToJobQueue(bool startNow,
 
   p.savedState          = currentState();
   p.wsqAddedToJobQueue = true;
+
+  if (startNow) {
+    p.wsqActiveJobId = job->id();
+    connect(job.get(), &Jobs::Job::statusChanged, this, [this](uint64_t id, Jobs::Job::Status, Jobs::Job::Status newStatus) {
+      if ((id == p_func()->wsqActiveJobId) && (newStatus != Jobs::Job::PendingAuto) && (newStatus != Jobs::Job::Running))
+        wsqSetMuxLocked(false);
+    });
+    // fallback: the queue went idle (job removed, aborted before starting, …)
+    if (!p.wsqQueueWatched) {
+      p.wsqQueueWatched = true;
+      connect(MainWindow::jobTool()->model(), &Jobs::Model::jobStatsChanged, this, [this](int numPendingAutomatic, int, int numRunning, int) {
+        if (!numPendingAutomatic && !numRunning)
+          wsqSetMuxLocked(false);
+      });
+    }
+    wsqSetMuxLocked(true);
+  }
 
   cfg.m_mergeLastOutputDirs.add(QDir::toNativeSeparators(QFileInfo{ p.config.m_destination }.path()));
   cfg.save();
@@ -693,6 +715,25 @@ Tab::fileModelIndexForFileNum(unsigned int num) {
 void
 Tab::runProgramSetupVariables(QMap<QString, QStringList> &variables) {
   p_func()->config.runProgramSetupVariables(variables);
+}
+
+}
+
+namespace mtx::gui::Merge {
+
+void
+Tab::wsqSetMuxLocked(bool locked) {
+  auto &p = *p_func();
+
+  if (!locked && !p.wsqJobActive)
+    return;
+
+  p.wsqJobActive = locked;
+  if (!locked)
+    p.wsqActiveJobId = 0;
+
+  p.ui->startMuxing->setEnabled(!locked);
+  p.ui->startMuxing->setToolTip(locked ? QY("Multiplexing is running – the button is available again once it has finished.") : QString{});
 }
 
 }

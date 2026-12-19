@@ -1,6 +1,10 @@
 #include "common/common_pch.h"
 
 #include <QCloseEvent>
+#include <QMenuBar>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QDateTime>
 #include <QTimeZone>
 #include <QDesktopServices>
@@ -176,6 +180,115 @@ MainWindow::createNotImplementedWidget() {
   return widget;
 }
 
+namespace {
+
+// WsQ: small progress pill in the top right corner (menu bar row, right under the window buttons) –
+// accent while multiplexing, green when everything finished, red when a job failed
+class WsqCornerProgress: public QWidget {
+public:
+  enum class State { Idle, Running, Done, Failed };
+
+  explicit WsqCornerProgress(QWidget *parent)
+    : QWidget{parent}
+  {
+    setFixedSize(132, 20);
+    setCursor(Qt::PointingHandCursor);
+    setVisible(false);
+  }
+
+  void setProgress(int progress) {
+    m_progress = std::clamp(progress, 0, 100);
+    if (m_state == State::Running)
+      update();
+  }
+
+  void setJobStats(int numPendingAutomatic, int numRunning) {
+    if (numRunning || numPendingAutomatic) {
+      if (m_state != State::Running) {
+        m_state       = State::Running;
+        m_errorsStart = m_errors;
+        m_progress    = 0;
+      }
+    } else if (m_state == State::Running) {
+      m_state    = m_errors > m_errorsStart ? State::Failed : State::Done;
+      m_progress = 100;
+    }
+
+    setVisible(m_state != State::Idle);
+    setToolTip(  m_state == State::Running ? QY("Multiplexing – click to show the job output")
+               : m_state == State::Done    ? QY("Multiplexing finished – click to hide")
+               : m_state == State::Failed  ? QY("Multiplexing failed – click to show the job output")
+               :                             QString{});
+    update();
+  }
+
+  void setNumErrors(int numErrors) {
+    m_errors = numErrors;
+    // the error count may arrive right after the queue went idle
+    if ((m_state == State::Done) && (m_errors > m_errorsStart)) {
+      m_state = State::Failed;
+      setToolTip(QY("Multiplexing failed – click to show the job output"));
+      update();
+    }
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter painter{this};
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    auto dark   = palette().color(QPalette::Window).lightness() < 128;
+    auto bg     = dark ? QColor{u"#232836"_s} : QColor{u"#e3e7ef"_s};
+    auto fill   = m_state == State::Done   ? QColor{u"#2fb865"_s}
+                : m_state == State::Failed ? QColor{u"#e5484d"_s}
+                :                            QColor{u"#4c8dff"_s};
+    auto r      = QRectF{rect()}.adjusted(0.5, 0.5, -0.5, -0.5);
+    auto radius = r.height() / 2;
+
+    QPainterPath outline;
+    outline.addRoundedRect(r, radius, radius);
+    painter.fillPath(outline, bg);
+
+    auto width = m_state == State::Running ? r.width() * m_progress / 100.0 : r.width();
+    if (width > 0) {
+      painter.save();
+      painter.setClipPath(outline);
+      painter.fillRect(QRectF{r.left(), r.top(), width, r.height()}, fill);
+      painter.restore();
+    }
+
+    auto text = m_state == State::Done   ? u"✓ 100%"_s
+              : m_state == State::Failed ? u"✕ %1"_s.arg(QY("Error"))
+              :                            u"%1%"_s.arg(m_progress);
+
+    auto font = painter.font();
+    font.setPixelSize(11);
+    font.setBold(true);
+    painter.setFont(font);
+    painter.setPen(m_state == State::Running && m_progress < 45 ? (dark ? QColor{u"#d3d8e0"_s} : QColor{u"#2a3040"_s}) : QColor{Qt::white});
+    painter.drawText(r, Qt::AlignCenter, text);
+  }
+
+  void mousePressEvent(QMouseEvent *event) override {
+    if (event->button() != Qt::LeftButton)
+      return;
+
+    if (m_state == State::Done) {
+      m_state = State::Idle;
+      setVisible(false);
+      return;
+    }
+
+    mtx::gui::MainWindow::get()->switchToTool(mtx::gui::MainWindow::watchJobTool());
+  }
+
+private:
+  State m_state{State::Idle};
+  int m_progress{}, m_errors{}, m_errorsStart{};
+};
+
+}
+
 void
 MainWindow::setupAuxiliaryWidgets() {
   auto p = p_func();
@@ -260,6 +373,18 @@ MainWindow::setupConnections() {
   connect(jobModel,                               &Jobs::Model::progressChanged,                          p->statusBarProgress, &StatusBarProgressWidget::setProgress);
   connect(jobModel,                               &Jobs::Model::jobStatsChanged,                          p->statusBarProgress, &StatusBarProgressWidget::setJobStats);
   connect(jobModel,                               &Jobs::Model::numUnacknowledgedWarningsOrErrorsChanged, p->statusBarProgress, &StatusBarProgressWidget::setNumUnacknowledgedWarningsOrErrors);
+
+  // WsQ: progress pill in the menu bar corner
+  auto cornerBox    = new QWidget{p->ui->menuBar};
+  auto cornerLayout = new QHBoxLayout{cornerBox};
+  auto corner       = new WsqCornerProgress{cornerBox};
+  cornerLayout->setContentsMargins(0, 0, 10, 0);
+  cornerLayout->addWidget(corner);
+  p->ui->menuBar->setCornerWidget(cornerBox, Qt::TopRightCorner);
+
+  connect(jobModel, &Jobs::Model::progressChanged,                          corner, [corner](int progress, int)                       { corner->setProgress(progress); });
+  connect(jobModel, &Jobs::Model::jobStatsChanged,                          corner, [corner](int pendingAuto, int, int running, int) { corner->setJobStats(pendingAuto, running); });
+  connect(jobModel, &Jobs::Model::numUnacknowledgedWarningsOrErrorsChanged, corner, [corner](int, int, int, int numCurrentErrors)    { corner->setNumErrors(numCurrentErrors); });
   connect(jobModel,                               &Jobs::Model::queueStatusChanged,                       this,                 &MainWindow::startStopQueueSpinnerForQueue);
   connect(jobModel,                               &Jobs::Model::queueStatusChanged,                       this,                 &MainWindow::inhibitSleepWhileQueueIsRunning);
   connect(currentJobTab,                          &WatchJobs::Tab::watchCurrentJobTabCleared,             p->statusBarProgress, &StatusBarProgressWidget::reset);
@@ -460,7 +585,7 @@ namespace {
 // WsQ: version + date/time of the build, shown in local time – "Toolnix WsQ (103.0.13, 19/12/2026 18:05)"
 QString
 wsqWindowTitle() {
-  static auto const s_version = u"103.0.13"_s;
+  static auto const s_version = u"103.0.14"_s;
 
   auto stamp = QString::fromLatin1(__DATE__ " " __TIME__).simplified();   // "Dec 19 2026 17:05:42" (compiler time, UTC on the build machine)
   auto parts = stamp.split(u' ');

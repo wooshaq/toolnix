@@ -63,7 +63,10 @@ class TabPrivate {
 
   QString savedState, emptyState;
 
-  bool wsqAddedToJobQueue{};   // WsQ: this tab's settings have been sent to the job queue
+  bool wsqAddedToJobQueue{};
+  bool wsqJobActive{};           // WsQ: a job started from this tab is still pending/running – "Start multiplexing" is locked
+  uint64_t wsqActiveJobId{};
+  bool wsqQueueWatched{};   // WsQ: this tab's settings have been sent to the job queue
 
   // WsQ: modern layout (output card, attachments shelf, mux card) – see wsq_layout.cpp
   bool wsqLayout{};
