@@ -1,6 +1,8 @@
 #include "common/common_pch.h"
 
 #include <QCloseEvent>
+#include <QDateTime>
+#include <QTimeZone>
 #include <QDesktopServices>
 #include <QEvent>
 #include <QIcon>
@@ -453,6 +455,33 @@ MainWindow::watchJobTool() {
   return static_cast<MainWindowPrivate *>(get()->p_ptr.get())->watchJobTool;
 }
 
+namespace {
+
+// WsQ: version + date/time of the build, shown in local time – "Toolnix WsQ (103.0.13, 19/12/2026 18:05)"
+QString
+wsqWindowTitle() {
+  static auto const s_version = u"103.0.13"_s;
+
+  auto stamp = QString::fromLatin1(__DATE__ " " __TIME__).simplified();   // "Dec 19 2026 17:05:42" (compiler time, UTC on the build machine)
+  auto parts = stamp.split(u' ');
+  auto built = QDateTime{};
+
+  if (parts.size() == 4) {
+    static auto const s_months = QStringList{ u"Jan"_s, u"Feb"_s, u"Mar"_s, u"Apr"_s, u"May"_s, u"Jun"_s, u"Jul"_s, u"Aug"_s, u"Sep"_s, u"Oct"_s, u"Nov"_s, u"Dec"_s };
+    auto date = QDate{parts[2].toInt(), static_cast<int>(s_months.indexOf(parts[0])) + 1, parts[1].toInt()};
+    auto time = QTime::fromString(parts[3], u"HH:mm:ss"_s);
+    if (date.isValid() && time.isValid())
+      built = QDateTime{date, time, QTimeZone::utc()}.toLocalTime();
+  }
+
+  if (!built.isValid())
+    return u"Toolnix WsQ (%1)"_s.arg(s_version);
+
+  return u"Toolnix WsQ (%1, %2)"_s.arg(s_version).arg(built.toString(u"dd/MM/yyyy HH:mm"_s));
+}
+
+}
+
 void
 MainWindow::retranslateUi() {
   auto p = p_func();
@@ -460,7 +489,7 @@ MainWindow::retranslateUi() {
   p->ui->retranslateUi(this);
   p->statusBarProgress->retranslateUi();
 
-  setWindowTitle(u"Toolnix WsQ 103.0.12 · "_s + Q(get_version_info("MKVToolNix GUI")));  // WsQ: own revision in the title
+  setWindowTitle(wsqWindowTitle());  // WsQ: "Toolnix WsQ (version, build date)" like the other WsQ apps
 
   p->ui->tool->setUpdatesEnabled(false);
 
